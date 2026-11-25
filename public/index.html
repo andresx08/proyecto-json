@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Gestor Académico JSON · 127.0.0.1:3000</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" id="sidebar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">{ }</div>
+          <div>
+            <h1>Gestor JSON</h1>
+            <p class="brand-sub">Servidor Academic DB</p>
+          </div>
+        </div>
+
+        <div class="server-pill" id="server-status">
+          <span class="status-dot"></span>
+          <span class="status-text">Conectando a 127.0.0.1:3000...</span>
+        </div>
+
+        <nav class="nav-list" aria-label="Secciones principales">
+          <button class="nav-item active" data-view="dashboard">
+            <span class="nav-label">Resumen</span>
+          </button>
+          <div class="nav-divider">Colecciones JSON</div>
+          <button class="nav-item" data-view="programas">
+            <span class="nav-label">Programas</span>
+            <span class="nav-count" data-count="programas">0</span>
+          </button>
+          <button class="nav-item" data-view="aprendices">
+            <span class="nav-label">Aprendices</span>
+            <span class="nav-count" data-count="aprendices">0</span>
+          </button>
+          <button class="nav-item" data-view="instructores">
+            <span class="nav-label">Instructores</span>
+            <span class="nav-count" data-count="instructores">0</span>
+          </button>
+          <button class="nav-item" data-view="cursos">
+            <span class="nav-label">Cursos</span>
+            <span class="nav-count" data-count="cursos">0</span>
+          </button>
+          <button class="nav-item" data-view="matriculas">
+            <span class="nav-label">Matrículas</span>
+            <span class="nav-count" data-count="matriculas">0</span>
+          </button>
+          <button class="nav-item" data-view="calificaciones">
+            <span class="nav-label">Calificaciones</span>
+            <span class="nav-count" data-count="calificaciones">0</span>
+          </button>
+          <div class="nav-divider">Sincronización</div>
+          <button class="nav-item" data-view="json-center">
+            <span class="nav-label">Centro JSON</span>
+            <span class="nav-tag">API</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-footer">
+          <p class="muted-small">Archivo origen:</p>
+          <code>message.json</code>
+          <button class="btn btn-ghost btn-sm full-width" id="btn-sync-all">
+            Recargar datos
+          </button>
+        </div>
+      </aside>
+
+      <main class="main-area">
+        <header class="topbar">
+          <div>
+            <h2 id="view-title">Resumen general</h2>
+            <p id="view-subtitle" class="muted">
+              Visualiza, recibe y alimenta registros en <code>message.json</code>
+            </p>
+          </div>
+          <div class="topbar-actions">
+            <span class="last-sync" id="last-sync">Sin sincronizar</span>
+            <button class="btn btn-secondary" id="btn-export-top">
+              Descargar JSON
+            </button>
+            <button class="btn btn-primary" id="btn-primary-action">
+              + Nuevo registro
+            </button>
+          </div>
+        </header>
+
+        <section class="content" id="app-content"></section>
+      </main>
+    </div>
+
+    <!-- Modal para crear / editar registros -->
+    <div class="modal-backdrop hidden" id="record-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div>
+            <h3 id="modal-title">Nuevo registro</h3>
+            <p class="muted-small" id="modal-subtitle"></p>
+          </div>
+          <button class="icon-btn" id="modal-close" aria-label="Cerrar">✕</button>
+        </div>
+        <form id="record-form" class="modal-body"></form>
+      </div>
+    </div>
+
+    <!-- Modal para ver JSON de un registro -->
+    <div class="modal-backdrop hidden" id="json-preview-modal" role="dialog" aria-modal="true" aria-labelledby="preview-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3 id="preview-title">Objeto JSON</h3>
+          <button class="icon-btn" id="preview-close" aria-label="Cerrar">✕</button>
+        </div>
+        <div class="modal-body">
+          <pre class="code-box" id="preview-code"></pre>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-secondary" id="preview-copy">Copiar JSON</button>
+            <button type="button" class="btn btn-primary" id="preview-ok">Cerrar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast-container" id="toast-container" aria-live="polite"></div>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
