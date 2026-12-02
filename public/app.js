@@ -207,7 +207,7 @@ const els = {
   content: document.getElementById("app-content"),
   sidebar: document.getElementById("sidebar"),
   sidebarToggle: document.getElementById("btn-toggle-sidebar"),
-  sidebarToggleLabel: document.getElementById("sidebar-toggle-label"),
+  backToSummaryBtn: document.getElementById("btn-back-to-summary"),
   viewTitle: document.getElementById("view-title"),
   viewSubtitle: document.getElementById("view-subtitle"),
   serverStatus: document.getElementById("server-status"),
@@ -396,8 +396,9 @@ function switchView(view) {
   state.view = view;
   state.search = "";
   state.statusFilter = "ALL";
+  els.backToSummaryBtn.hidden = view === "dashboard";
   document.querySelectorAll(".nav-item").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.view === view);
+    btn.classList.toggle("active", !btn.hidden && btn.dataset.view === view);
   });
   render();
 }
@@ -1294,9 +1295,11 @@ function renderJsonCenter() {
 const sidebarPreferenceKey = "sena.sidebarHidden";
 
 function setSidebarHidden(hidden) {
+  const label = hidden ? "Mostrar menú" : "Ocultar menú";
   els.sidebar.hidden = hidden;
   els.sidebarToggle.setAttribute("aria-expanded", String(!hidden));
-  els.sidebarToggleLabel.textContent = hidden ? "Mostrar menú" : "Ocultar menú";
+  els.sidebarToggle.setAttribute("aria-label", label);
+  els.sidebarToggle.title = label;
 }
 
 try {
@@ -1317,7 +1320,10 @@ els.sidebarToggle.addEventListener("click", () => {
 });
 
 document.querySelectorAll(".nav-item").forEach((btn) => {
-  btn.addEventListener("click", () => switchView(btn.dataset.view));
+  btn.addEventListener("click", () => {
+    switchView(btn.dataset.view);
+    if (btn === els.backToSummaryBtn) els.viewTitle.focus();
+  });
 });
 
 els.primaryBtn.addEventListener("click", () => {

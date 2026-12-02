@@ -164,6 +164,10 @@ textarea.mono {
   text-align: left;
 }
 
+.nav-item[hidden] {
+  display: none;
+}
+
 .nav-item-left {
   display: flex;
   align-items: center;
@@ -246,6 +250,7 @@ textarea.mono {
 
 .topbar {
   grid-area: header;
+  position: relative;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   padding: 16px 28px;
@@ -256,16 +261,9 @@ textarea.mono {
   flex-wrap: wrap;
 }
 
-.topbar-brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
+.topbar-title {
   min-width: 0;
-}
-
-.menu-toggle {
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .topbar h2 {
@@ -439,6 +437,49 @@ textarea.mono {
 .btn-secondary:hover {
   background: var(--surface-alt);
   border-color: #cbd5e1;
+}
+
+.menu-toggle {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 25px;
+  inset-inline-start: 0;
+  translate: -50% 0;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--primary);
+  border-color: var(--sena-dark);
+  color: var(--sena-dark);
+  box-shadow: var(--shadow);
+}
+
+.menu-toggle:hover {
+  background: #55bd22;
+  border-color: var(--sena-dark);
+}
+
+.menu-toggle:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.menu-toggle[aria-expanded="false"] {
+  inset-inline-start: 16px;
+  translate: none;
+}
+
+.menu-toggle[aria-expanded="false"] + .topbar-title {
+  margin-inline-start: 34px;
+}
+
+.menu-toggle[aria-expanded="false"] .menu-toggle-chevron {
+  rotate: 180deg;
+}
+
+.menu-toggle-hamburger {
+  display: none;
 }
 
 .btn-danger {
@@ -849,6 +890,37 @@ tbody tr:hover {
   }
 
   .topbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
     padding: 14px 16px;
+  }
+
+  .menu-toggle,
+  .menu-toggle[aria-expanded="false"] {
+    position: static;
+    grid-column: 2;
+    grid-row: 1;
+    translate: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 9px;
+    box-shadow: none;
+  }
+
+  .menu-toggle[aria-expanded="false"] + .topbar-title {
+    margin-inline-start: 0;
+  }
+
+  .menu-toggle-chevron {
+    display: none;
+  }
+
+  .menu-toggle-hamburger {
+    display: block;
+  }
+
+  .topbar-actions {
+    grid-column: 1 / -1;
   }
 }
