@@ -66,10 +66,6 @@ Antes de descargar y ejecutar el proyecto, asegúrate de tener instalado:
 
 - **Resumen**: muestra el conteo general de cada colección, promedio de calificaciones, últimas matrículas/notas y accesos rápidos.
 - **Colecciones (`Programas`, `Aprendices`, `Instructores`, `Cursos`, `Matrículas`, `Calificaciones`)**: permite buscar, filtrar por estado, crear, editar, eliminar registros y ver cada objeto JSON individual. Todo cambio se guarda directamente en `message.json`.
-- **Centro JSON**:
-  - **Recibir datos del JSON**: consulta en vivo toda la base (`/api/json`) o una colección/filtro específico, copia al portapapeles o descarga `message.json`.
-  - **Alimentar el servidor con JSON**: pega JSON o carga un archivo `.json` desde tu equipo para agregar/fusionar registros (`POST /api/json/merge`) o reemplazar la base completa (`PUT /api/json`).
-  - **Bitácora HTTP**: muestra las peticiones `GET`, `POST`, `PUT`, `PATCH` y `DELETE` enviadas al servidor.
 
 ---
 

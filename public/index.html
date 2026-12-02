@@ -3,17 +3,50 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Gestor Académico JSON · 127.0.0.1:3000</title>
+    <title>SENA · Sistema de Gestión Académica</title>
+    <link rel="icon" type="image/png" href="./sena-logo.png" />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
-    <div class="app-shell">
+    <div class="app-shell" id="app-shell">
+      <header class="topbar">
+        <div class="topbar-brand">
+          <button
+            type="button"
+            class="btn btn-secondary menu-toggle"
+            id="btn-toggle-sidebar"
+            aria-controls="sidebar"
+            aria-expanded="true"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18" aria-hidden="true">
+              <path d="M3 6h18M3 12h18M3 18h18" />
+            </svg>
+            <span id="sidebar-toggle-label">Ocultar menú</span>
+          </button>
+          <div>
+            <h2 id="view-title">Resumen general</h2>
+            <p id="view-subtitle" class="muted">
+              Visualiza y gestiona los registros académicos en <code>message.json</code>
+            </p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <span class="last-sync" id="last-sync">Sin sincronizar</span>
+          <button class="btn btn-secondary" id="btn-export-top">
+            Descargar JSON
+          </button>
+          <button class="btn btn-primary" id="btn-primary-action">
+            + Nuevo Aprendiz
+          </button>
+        </div>
+      </header>
+
       <aside class="sidebar" id="sidebar">
         <div class="brand">
-          <div class="brand-mark" aria-hidden="true">{ }</div>
+          <img src="./sena-logo.png" alt="Logo SENA" class="brand-logo" />
           <div>
-            <h1>Gestor JSON</h1>
-            <p class="brand-sub">Servidor Academic DB</p>
+            <h1>SENA Académico</h1>
+            <p class="brand-sub">Servicio Nacional de Aprendizaje</p>
           </div>
         </div>
 
@@ -24,43 +57,96 @@
 
         <nav class="nav-list" aria-label="Secciones principales">
           <button class="nav-item active" data-view="dashboard">
-            <span class="nav-label">Resumen</span>
+            <span class="nav-item-left">
+              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                <rect x="14" y="14" width="7" height="7" rx="1.5" />
+              </svg>
+              <span class="nav-label">Resumen</span>
+            </span>
           </button>
-          <div class="nav-divider">Colecciones JSON</div>
+
+          <div class="nav-divider">Gestión Formativa</div>
+
           <button class="nav-item" data-view="programas">
-            <span class="nav-label">Programas</span>
+            <span class="nav-item-left">
+              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+              </svg>
+              <span class="nav-label">Programas</span>
+            </span>
             <span class="nav-count" data-count="programas">0</span>
           </button>
+
           <button class="nav-item" data-view="aprendices">
-            <span class="nav-label">Aprendices</span>
+            <span class="nav-item-left">
+              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                <circle cx="9" cy="7" r="4" />
+                <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+              </svg>
+              <span class="nav-label">Aprendices</span>
+            </span>
             <span class="nav-count" data-count="aprendices">0</span>
           </button>
+
           <button class="nav-item" data-view="instructores">
-            <span class="nav-label">Instructores</span>
+            <span class="nav-item-left">
+              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                <circle cx="12" cy="7" r="4" />
+              </svg>
+              <span class="nav-label">Instructores</span>
+            </span>
             <span class="nav-count" data-count="instructores">0</span>
           </button>
+
           <button class="nav-item" data-view="cursos">
-            <span class="nav-label">Cursos</span>
+            <span class="nav-item-left">
+              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="2" y="3" width="20" height="14" rx="2" />
+                <path d="M8 21h8" />
+                <path d="M12 17v4" />
+              </svg>
+              <span class="nav-label">Cursos</span>
+            </span>
             <span class="nav-count" data-count="cursos">0</span>
           </button>
+
           <button class="nav-item" data-view="matriculas">
-            <span class="nav-label">Matrículas</span>
+            <span class="nav-item-left">
+              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+                <line x1="16" y1="13" x2="8" y2="13" />
+                <line x1="16" y1="17" x2="8" y2="17" />
+              </svg>
+              <span class="nav-label">Matrículas</span>
+            </span>
             <span class="nav-count" data-count="matriculas">0</span>
           </button>
+
           <button class="nav-item" data-view="calificaciones">
-            <span class="nav-label">Calificaciones</span>
+            <span class="nav-item-left">
+              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+              </svg>
+              <span class="nav-label">Calificaciones</span>
+            </span>
             <span class="nav-count" data-count="calificaciones">0</span>
-          </button>
-          <div class="nav-divider">Sincronización</div>
-          <button class="nav-item" data-view="json-center">
-            <span class="nav-label">Centro JSON</span>
-            <span class="nav-tag">API</span>
           </button>
         </nav>
 
         <div class="sidebar-footer">
-          <p class="muted-small">Archivo origen:</p>
-          <code>message.json</code>
+          <div class="sena-footer-badge">
+            <span class="sena-dot"></span>
+            <span>Formación Profesional Integral</span>
+          </div>
+          <p class="muted-small">Base conectada: <code>message.json</code></p>
           <button class="btn btn-ghost btn-sm full-width" id="btn-sync-all">
             Recargar datos
           </button>
@@ -68,24 +154,6 @@
       </aside>
 
       <main class="main-area">
-        <header class="topbar">
-          <div>
-            <h2 id="view-title">Resumen general</h2>
-            <p id="view-subtitle" class="muted">
-              Visualiza, recibe y alimenta registros en <code>message.json</code>
-            </p>
-          </div>
-          <div class="topbar-actions">
-            <span class="last-sync" id="last-sync">Sin sincronizar</span>
-            <button class="btn btn-secondary" id="btn-export-top">
-              Descargar JSON
-            </button>
-            <button class="btn btn-primary" id="btn-primary-action">
-              + Nuevo registro
-            </button>
-          </div>
-        </header>
-
         <section class="content" id="app-content"></section>
       </main>
     </div>

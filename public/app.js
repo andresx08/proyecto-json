@@ -205,6 +205,9 @@ const state = {
 
 const els = {
   content: document.getElementById("app-content"),
+  sidebar: document.getElementById("sidebar"),
+  sidebarToggle: document.getElementById("btn-toggle-sidebar"),
+  sidebarToggleLabel: document.getElementById("sidebar-toggle-label"),
   viewTitle: document.getElementById("view-title"),
   viewSubtitle: document.getElementById("view-subtitle"),
   serverStatus: document.getElementById("server-status"),
@@ -404,14 +407,8 @@ function render() {
     els.viewTitle.textContent = "Resumen general";
     els.viewSubtitle.innerHTML =
       "Conectado a <code>http://127.0.0.1:3000/</code> · Lee y alimenta <code>message.json</code> en tiempo real";
-    els.primaryBtn.textContent = "+ Alimentar JSON";
+    els.primaryBtn.textContent = "+ Nuevo Aprendiz";
     renderDashboard();
-  } else if (state.view === "json-center") {
-    els.viewTitle.textContent = "Centro JSON (Alimentar y Recibir)";
-    els.viewSubtitle.innerHTML =
-      "Consulta el JSON completo del servidor o envía nuevos datos JSON hacia <code>message.json</code>";
-    els.primaryBtn.textContent = "Recargar JSON";
-    renderJsonCenter();
   } else if (COLLECTIONS[state.view]) {
     const cfg = COLLECTIONS[state.view];
     els.viewTitle.textContent = cfg.label;
@@ -420,6 +417,21 @@ function render() {
     renderCollectionView(state.view);
   }
 }
+
+const COLLECTION_ICONS = {
+  programas:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',
+  aprendices:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+  instructores:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
+  cursos:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>',
+  matriculas:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>',
+  calificaciones:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
+};
 
 function renderDashboard() {
   const { programas, aprendices, instructores, cursos, matriculas, calificaciones } = state.db;
@@ -436,13 +448,57 @@ function renderDashboard() {
   const recentMatriculas = [...matriculas].slice(-5).reverse();
 
   els.content.innerHTML = `
+    <div class="sena-hero">
+      <div class="sena-hero-copy">
+        <div class="sena-hero-tag">
+          <img src="./sena-logo.png" alt="SENA" />
+          <span>Servicio Nacional de Aprendizaje · SENA</span>
+        </div>
+        <h3>Plataforma de Gestión Académica</h3>
+        <p>
+          Administra programas de formación, aprendices, instructores, cursos, matrículas y
+          calificaciones en tiempo real desde <code>message.json</code>.
+        </p>
+        <div class="sena-hero-metrics">
+          <span class="hero-chip">Aprendices activos: ${activos}</span>
+          <span class="hero-chip">Programas: ${programas.length}</span>
+          <span class="hero-chip">Promedio notas: ${avgNota}</span>
+        </div>
+      </div>
+
+      <div class="sena-hero-art" aria-hidden="true">
+        <svg viewBox="0 0 320 190" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="14" y="18" width="292" height="154" rx="18" fill="rgba(255,255,255,0.12)" stroke="rgba(255,255,255,0.28)" />
+          <rect x="30" y="34" width="128" height="72" rx="12" fill="#FFFFFF" />
+          <image href="./sena-logo.png" x="38" y="42" width="52" height="56" preserveAspectRatio="xMidYMid meet" />
+          <rect x="96" y="48" width="48" height="8" rx="4" fill="#00324D" />
+          <rect x="96" y="63" width="40" height="6" rx="3" fill="#94A3B8" />
+          <rect x="96" y="75" width="44" height="6" rx="3" fill="#CBD5E1" />
+
+          <rect x="174" y="34" width="116" height="54" rx="12" fill="#002338" stroke="rgba(255,255,255,0.2)" />
+          <text x="190" y="57" fill="#86EFAC" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700">FORMACIÓN</text>
+          <text x="190" y="75" fill="#FFFFFF" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700">${cursos.length} Cursos</text>
+
+          <rect x="174" y="98" width="116" height="54" rx="12" fill="#002338" stroke="rgba(255,255,255,0.2)" />
+          <text x="190" y="121" fill="#FDE68A" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700">INSTRUCTORES</text>
+          <text x="190" y="139" fill="#FFFFFF" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700">${instructores.length} Activos</text>
+
+          <rect x="30" y="118" width="128" height="34" rx="10" fill="#FF6C00" />
+          <text x="94" y="139" text-anchor="middle" fill="#FFFFFF" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700">SENA · ${matriculas.length} Matrículas</text>
+        </svg>
+      </div>
+    </div>
+
     <div class="stats-grid">
       ${Object.entries(COLLECTIONS)
         .map(([key, cfg]) => {
           const count = Array.isArray(state.db[key]) ? state.db[key].length : 0;
           return `
             <div class="stat-card" data-jump="${key}">
-              <div class="stat-label">${cfg.label}</div>
+              <div class="stat-top">
+                <div class="stat-label">${cfg.label}</div>
+                <div class="stat-icon">${COLLECTION_ICONS[key] ?? ""}</div>
+              </div>
               <div class="stat-value">${count}</div>
               <div class="stat-hint">Gestionar ${cfg.label.toLowerCase()} →</div>
             </div>
@@ -453,15 +509,15 @@ function renderDashboard() {
 
     <div class="card">
       <div class="card-header">
-        <h3>Acciones rápidas para alimentar el servidor</h3>
-        <span class="badge badge-info">Promedio notas: ${avgNota} · Aprendices activos: ${activos}</span>
+        <h3>Acciones rápidas SENA</h3>
+        <span class="badge badge-success">Promedio notas: ${avgNota} · Aprendices activos: ${activos}</span>
       </div>
       <div class="card-body quick-actions">
         <button class="btn btn-primary" data-quick-new="aprendices">+ Registrar Aprendiz</button>
+        <button class="btn btn-secondary" data-quick-new="programas">+ Nuevo Programa</button>
         <button class="btn btn-secondary" data-quick-new="cursos">+ Crear Curso</button>
         <button class="btn btn-secondary" data-quick-new="matriculas">+ Nueva Matrícula</button>
         <button class="btn btn-secondary" data-quick-new="calificaciones">+ Registrar Calificación</button>
-        <button class="btn btn-secondary" data-jump="json-center">Importar / Ver JSON completo</button>
       </div>
     </div>
 
@@ -1235,16 +1291,38 @@ function renderJsonCenter() {
   });
 }
 
+const sidebarPreferenceKey = "sena.sidebarHidden";
+
+function setSidebarHidden(hidden) {
+  els.sidebar.hidden = hidden;
+  els.sidebarToggle.setAttribute("aria-expanded", String(!hidden));
+  els.sidebarToggleLabel.textContent = hidden ? "Mostrar menú" : "Ocultar menú";
+}
+
+try {
+  setSidebarHidden(localStorage.getItem(sidebarPreferenceKey) === "true");
+} catch {
+  // El menú arranca abierto si el navegador no permite leer la preferencia.
+}
+
 // Navigation and global buttons
+els.sidebarToggle.addEventListener("click", () => {
+  const hidden = !els.sidebar.hidden;
+  setSidebarHidden(hidden);
+  try {
+    localStorage.setItem(sidebarPreferenceKey, String(hidden));
+  } catch {
+    // El menú sigue funcionando durante la visita sin almacenamiento local.
+  }
+});
+
 document.querySelectorAll(".nav-item").forEach((btn) => {
   btn.addEventListener("click", () => switchView(btn.dataset.view));
 });
 
 els.primaryBtn.addEventListener("click", () => {
   if (state.view === "dashboard") {
-    switchView("json-center");
-  } else if (state.view === "json-center") {
-    syncAllData(false);
+    openRecordModal("aprendices");
   } else if (COLLECTIONS[state.view]) {
     openRecordModal(state.view);
   }
