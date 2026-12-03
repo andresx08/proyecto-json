@@ -1,154 +1,211 @@
 {
   "programas": [
     {
-      "id": "1",
-      "nombre": "Análisis y Desarrollo de Software",
-      "codigo": "ADSO",
+      "id": "demo26-p01",
+      "nombre": "Desarrollo de Aplicaciones Web",
+      "codigo": "DAW-26",
       "nivel": "Tecnólogo",
       "duracion": 24,
       "estado": true
     },
     {
-      "id": "2",
-      "nombre": "Desarrollo de Sistemas de Información",
-      "codigo": "DSI",
+      "id": "demo26-p02",
+      "nombre": "Soporte de Infraestructura TI",
+      "codigo": "SITI-26",
       "nivel": "Técnico",
-      "duracion": 15,
+      "duracion": 12,
       "estado": true
+    },
+    {
+      "id": "demo26-p03",
+      "nombre": "Análisis de Datos para Negocios",
+      "codigo": "ADN-26",
+      "nivel": "Curso Corto",
+      "duracion": 3,
+      "estado": false
     }
   ],
   "aprendices": [
     {
-      "id": "1",
-      "documento": "1001234567",
-      "nombres": "Juan David",
-      "apellidos": "Pérez López",
-      "correo": "juan.perez@example.com",
-      "telefono": "3001234567",
-      "fechaNacimiento": "2003-05-15",
+      "id": "demo26-a01",
+      "documento": "0000006101",
+      "nombres": "Lucía Andrea",
+      "apellidos": "Ríos Cárdenas",
+      "correo": "lucia.rios@example.org",
+      "telefono": "+57 300 000 0101",
+      "fechaNacimiento": "2005-05-18",
       "ciudad": "Neiva",
       "estado": "Activo"
     },
     {
-      "id": "2",
-      "documento": "1002345678",
-      "nombres": "María Fernanda",
-      "apellidos": "Gómez Ruiz",
-      "correo": "maria.gomez@example.com",
-      "telefono": "3109876543",
-      "fechaNacimiento": "2002-08-20",
-      "ciudad": "Pitalito",
+      "id": "demo26-a02",
+      "documento": "0000006102",
+      "nombres": "Mateo Andrés",
+      "apellidos": "Pardo Luna",
+      "correo": "mateo.pardo@example.org",
+      "telefono": "3000000102",
+      "fechaNacimiento": "2004-09-09",
+      "ciudad": "Ibagué",
       "estado": "Activo"
     },
     {
-      "id": "3",
-      "documento": "1003456789",
-      "nombres": "Andrés Felipe",
-      "apellidos": "Rodríguez Díaz",
-      "correo": "andres.rodriguez@example.com",
-      "telefono": "3204567890",
-      "fechaNacimiento": "2004-01-10",
-      "ciudad": "Neiva",
+      "id": "demo26-a03",
+      "documento": "0000006103",
+      "nombres": "Natalia",
+      "apellidos": "Mora Salcedo",
+      "correo": "natalia.mora@example.org",
+      "telefono": "+57 300 000 0103",
+      "fechaNacimiento": "2003-11-27",
+      "ciudad": "Popayán",
+      "estado": "Egresado"
+    },
+    {
+      "id": "demo26-a04",
+      "documento": "0000006104",
+      "nombres": "Julián Camilo",
+      "apellidos": "Vega Duarte",
+      "correo": "julian.vega@example.org",
+      "telefono": "3000000104",
+      "fechaNacimiento": "2006-03-12",
+      "ciudad": "Florencia",
       "estado": "Inactivo"
     }
   ],
   "instructores": [
     {
-      "id": "1",
-      "documento": "12345678",
-      "nombres": "Carlos",
-      "apellidos": "Ramírez",
-      "correo": "carlos.ramirez@example.com",
-      "especialidad": "Desarrollo de Software",
+      "id": "demo26-i01",
+      "documento": "0000006201",
+      "nombres": "Paula",
+      "apellidos": "Nieto Vargas",
+      "correo": "paula.nieto@example.org",
+      "especialidad": "Desarrollo web y accesibilidad",
       "estado": true
     },
     {
-      "id": "2",
-      "documento": "87654321",
-      "nombres": "Laura",
-      "apellidos": "Martínez",
-      "correo": "laura.martinez@example.com",
-      "especialidad": "Bases de Datos",
+      "id": "demo26-i02",
+      "documento": "0000006202",
+      "nombres": "Samuel",
+      "apellidos": "Rojas Medina",
+      "correo": "samuel.rojas@example.org",
+      "especialidad": "Administración de redes",
+      "estado": true
+    },
+    {
+      "id": "demo26-i03",
+      "documento": "0000006203",
+      "nombres": "Daniela",
+      "apellidos": "Gil Acosta",
+      "correo": "daniela.gil@example.org",
+      "especialidad": "Análisis y visualización de datos",
       "estado": true
     }
   ],
   "cursos": [
     {
-      "id": "1",
-      "nombre": "Fundamentos de Java",
-      "descripcion": "Introducción a la programación orientada a objetos",
-      "horas": 60,
-      "instructorId": 1,
-      "estado": "Disponible"
-    },
-    {
-      "id": "2",
-      "nombre": "Bases de Datos SQL",
-      "descripcion": "Diseño y consultas de bases de datos relacionales",
+      "id": "demo26-c01",
+      "nombre": "Interfaces Web Accesibles",
+      "descripcion": "Construcción de formularios, navegación por teclado y diseño adaptable.",
       "horas": 48,
-      "instructorId": 2,
+      "instructorId": "demo26-i01",
+      "estado": "En curso"
+    },
+    {
+      "id": "demo26-c02",
+      "nombre": "Fundamentos de Redes Locales",
+      "descripcion": "Configuración de redes locales y verificación de la conectividad.",
+      "horas": 60,
+      "instructorId": "demo26-i02",
       "estado": "Disponible"
     },
     {
-      "id": "3",
-      "nombre": "Desarrollo Web con React",
-      "descripcion": "Desarrollo de interfaces web modernas",
-      "horas": 60,
-      "instructorId": 1,
-      "estado": "Disponible"
+      "id": "demo26-c03",
+      "nombre": "Introducción al Análisis con SQL",
+      "descripcion": "Consultas, agrupaciones y elaboración de reportes a partir de tablas.",
+      "horas": 40,
+      "instructorId": "demo26-i03",
+      "estado": "Finalizado"
+    },
+    {
+      "id": "demo26-c04",
+      "nombre": "Control de Versiones con Git",
+      "descripcion": "Práctica de ramas, commits y trabajo colaborativo en repositorios.",
+      "horas": 32,
+      "instructorId": "demo26-i01",
+      "estado": "En curso"
     }
   ],
   "matriculas": [
     {
-      "id": "1",
-      "aprendizId": 1,
-      "cursoId": 1,
-      "fechaMatricula": "2026-11-01",
-      "estado": "Matriculado"
-    },
-    {
-      "id": "2",
-      "aprendizId": 1,
-      "cursoId": 2,
-      "fechaMatricula": "2026-11-02",
-      "estado": "Matriculado"
-    },
-    {
-      "id": "3",
-      "aprendizId": 2,
-      "cursoId": 1,
-      "fechaMatricula": "2026-11-03",
-      "estado": "Matriculado"
-    },
-    {
-      "id": "4",
-      "aprendizId": 3,
-      "cursoId": 3,
+      "id": "demo26-m01",
+      "aprendizId": "demo26-a01",
+      "cursoId": "demo26-c01",
       "fechaMatricula": "2026-11-04",
+      "estado": "En curso"
+    },
+    {
+      "id": "demo26-m02",
+      "aprendizId": "demo26-a02",
+      "cursoId": "demo26-c01",
+      "fechaMatricula": "2026-11-05",
+      "estado": "En curso"
+    },
+    {
+      "id": "demo26-m03",
+      "aprendizId": "demo26-a03",
+      "cursoId": "demo26-c03",
+      "fechaMatricula": "2026-10-12",
+      "estado": "Finalizado"
+    },
+    {
+      "id": "demo26-m04",
+      "aprendizId": "demo26-a01",
+      "cursoId": "demo26-c04",
+      "fechaMatricula": "2026-11-09",
+      "estado": "En curso"
+    },
+    {
+      "id": "demo26-m05",
+      "aprendizId": "demo26-a04",
+      "cursoId": "demo26-c03",
+      "fechaMatricula": "2026-10-13",
       "estado": "Retirado"
     }
   ],
   "calificaciones": [
     {
-      "id": "1",
-      "matriculaId": 1,
-      "nota": 4.5,
-      "observacion": "Excelente desempeño",
-      "fecha": "2026-11-15"
+      "id": "demo26-n01",
+      "matriculaId": "demo26-m01",
+      "nota": 4.7,
+      "fecha": "2026-11-21",
+      "observacion": "El formulario cumple los criterios de navegación con teclado."
     },
     {
-      "id": "2",
-      "matriculaId": 2,
+      "id": "demo26-n02",
+      "matriculaId": "demo26-m02",
+      "nota": 2.6,
+      "fecha": "2026-11-21",
+      "observacion": "Debe reforzar la asociación de etiquetas con los campos."
+    },
+    {
+      "id": "demo26-n03",
+      "matriculaId": "demo26-m03",
+      "nota": 4.9,
+      "fecha": "2026-11-12",
+      "observacion": "Resolvió correctamente las consultas y explicó los resultados."
+    },
+    {
+      "id": "demo26-n04",
+      "matriculaId": "demo26-m04",
       "nota": 3.8,
-      "observacion": "Buen desempeño",
-      "fecha": "2026-11-16"
+      "fecha": "2026-11-25",
+      "observacion": "Organizó las ramas y mantuvo un historial claro."
     },
     {
-      "id": "3",
-      "matriculaId": 3,
-      "nota": 2.5,
-      "observacion": "Requiere refuerzo",
-      "fecha": "2026-11-17"
+      "id": "demo26-n05",
+      "matriculaId": "demo26-m05",
+      "nota": 2.8,
+      "fecha": "2026-10-30",
+      "observacion": "La consulta inicial requiere correcciones en los agrupamientos."
     }
   ],
   "$schema": "./node_modules/json-server/schema.json"
