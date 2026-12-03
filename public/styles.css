@@ -758,6 +758,25 @@ tbody tr:hover {
   color: #334155;
 }
 
+.field-error,
+.form-validation-summary {
+  margin: 0;
+  color: #b91c1c;
+  font-size: 13px;
+}
+
+.form-validation-summary:not(:empty) {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--danger-soft);
+  font-weight: 600;
+}
+
+.field [aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
 .checkbox-row {
   display: flex;
   align-items: center;
@@ -847,6 +866,7 @@ tbody tr:hover {
   flex-direction: column;
   gap: 8px;
   z-index: 60;
+  pointer-events: none;
 }
 
 .toast {

@@ -789,7 +789,9 @@ async function deleteRecord(collection, id) {
 function getFieldHint(field) {
   if (field.hint) return field.hint;
   if (field.type === "number") return `De ${field.min} a ${field.max}.`;
-  if (field.minLength !== undefined) return `De ${field.minLength} a ${field.maxLength} caracteres.`;
+  if (field.minLength !== undefined) {
+    return `De ${field.minLength} a ${field.maxLength} ${field.digitsOnly ? "dígitos" : "caracteres"}.`;
+  }
   if (field.maxLength !== undefined) return `Máximo ${field.maxLength} caracteres.`;
   return "";
 }
@@ -813,6 +815,7 @@ function openRecordModal(collection, existing = null) {
       const hintId = `f-${f.key}-hint`;
       const hintAttr = hint ? `aria-describedby="${hintId}"` : "";
       const hintHtml = hint ? `<p class="muted-small" id="${hintId}">${hint}</p>` : "";
+      const errorHtml = `<p class="field-error" id="f-${f.key}-error" hidden></p>`;
 
       if (f.type === "boolean") {
         const checked = existing ? Boolean(existing[f.key]) : Boolean(f.default);
@@ -820,9 +823,10 @@ function openRecordModal(collection, existing = null) {
           <div class="field${fullClass}">
             <label>${f.label}</label>
             <label class="checkbox-row">
-              <input type="checkbox" name="${f.key}" ${checked ? "checked" : ""} />
+              <input type="checkbox" id="f-${f.key}" name="${f.key}" ${checked ? "checked" : ""} />
               <span>Habilitado</span>
             </label>
+            ${errorHtml}
           </div>
         `;
       }
@@ -832,6 +836,7 @@ function openRecordModal(collection, existing = null) {
           <div class="field${fullClass}">
             <label for="f-${f.key}">${f.label}</label>
             <select class="select" id="f-${f.key}" name="${f.key}" ${requiredAttr}>
+              <option value="">Selecciona una opción</option>
               ${f.options
                 .map(
                   (opt) =>
@@ -841,6 +846,7 @@ function openRecordModal(collection, existing = null) {
                 )
                 .join("")}
             </select>
+            ${errorHtml}
           </div>
         `;
       }
@@ -861,6 +867,7 @@ function openRecordModal(collection, existing = null) {
                 })
                 .join("")}
             </select>
+            ${errorHtml}
           </div>
         `;
       }
@@ -873,6 +880,7 @@ function openRecordModal(collection, existing = null) {
           val
         )}</textarea>
             ${hintHtml}
+            ${errorHtml}
           </div>
         `;
       }
@@ -885,6 +893,7 @@ function openRecordModal(collection, existing = null) {
             id="f-${f.key}"
             name="${f.key}"
             type="${f.type}"
+            ${f.digitsOnly ? 'inputmode="numeric" pattern="[0-9]+"' : ""}
             value="${escapeHtml(val)}"
             ${f.min !== undefined ? `min="${f.min}"` : ""}
             ${f.max !== undefined ? `max="${f.max}"` : ""}
@@ -894,12 +903,14 @@ function openRecordModal(collection, existing = null) {
             ${hintAttr}
           />
           ${hintHtml}
+          ${errorHtml}
         </div>
       `;
     })
     .join("");
 
   els.modalForm.innerHTML = `
+    <p class="form-validation-summary" id="form-validation-summary" role="alert"></p>
     <div class="form-grid">${fieldsHtml}</div>
     <div class="modal-actions">
       <button type="button" class="btn btn-secondary" id="modal-cancel">Cancelar</button>
@@ -916,49 +927,109 @@ function closeRecordModal() {
   state.editing = null;
 }
 
+function readRecordValue(field, control) {
+  if (field.type === "boolean") return control.checked;
+  if (field.type === "number") return control.value === "" ? null : control.valueAsNumber;
+  const value = control.value.trim();
+  if (field.type === "relation") return findById(field.target, value)?.id ?? value;
+  return value;
+}
+
+function getFormFieldError(field, control, value) {
+  if (control.validity.badInput) {
+    return field.type === "date" ? "Ingresa una fecha válida." : "Ingresa un número válido.";
+  }
+  if (field.type === "number" && /e/i.test(control.value)) {
+    return "Escribe el número sin usar letras.";
+  }
+  return validateField(field, value) ??
+    (control.validity.typeMismatch ? "Ingresa un correo electrónico válido." : "");
+}
+
+function setFormFieldError(control, message) {
+  const error = document.getElementById(`${control.id}-error`);
+  error.textContent = message;
+  error.hidden = !message;
+  control.setCustomValidity(message);
+  const descriptions = [document.getElementById(`${control.id}-hint`)?.id, message && error.id]
+    .filter(Boolean);
+  if (descriptions.length) control.setAttribute("aria-describedby", descriptions.join(" "));
+  else control.removeAttribute("aria-describedby");
+  if (message) control.setAttribute("aria-invalid", "true");
+  else control.removeAttribute("aria-invalid");
+}
+
+function updateFormValidationSummary() {
+  const count = els.modalForm.querySelectorAll('[aria-invalid="true"]').length;
+  const summary = document.getElementById("form-validation-summary");
+  const message = count === 0 ? ""
+    : count === 1 ? "Revisa el campo marcado." : `Revisa los ${count} campos marcados.`;
+  if (summary.textContent !== message) summary.textContent = message;
+}
+
+function flagNumericLetters(control, text) {
+  const numeric = control.matches('input[type="number"], input[type="tel"], input[inputmode="numeric"]');
+  if (!numeric || !/\p{L}/u.test(text)) return false;
+  setFormFieldError(control, "Escribe el número sin usar letras.");
+  updateFormValidationSummary();
+  return true;
+}
+
+els.modalForm.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing || !/^\p{L}$/u.test(e.key)) return;
+  if (flagNumericLetters(e.target, e.key)) e.preventDefault();
+});
+
+els.modalForm.addEventListener("paste", (e) => {
+  if (flagNumericLetters(e.target, e.clipboardData?.getData("text/plain") ?? "")) {
+    e.preventDefault();
+  }
+});
+
 els.modalForm.addEventListener("input", (e) => {
-  e.target.setCustomValidity("");
+  const control = e.target;
+  if (!state.editing || flagNumericLetters(control, control.value) ||
+      control.getAttribute("aria-invalid") !== "true") return;
+  const field = COLLECTIONS[state.editing.collection].fields.find((item) => item.key === control.name);
+  const value = readRecordValue(field, control);
+  setFormFieldError(control, getFormFieldError(field, control, value));
+  updateFormValidationSummary();
 });
 
 els.modalForm.addEventListener("submit", async (e) => {
   e.preventDefault();
-  if (!state.editing) return;
-  const { collection, id } = state.editing;
+  const editing = state.editing;
+  if (!editing) return;
+  const submit = els.modalForm.querySelector('[type="submit"]');
+  if (submit.disabled) return;
+  const { collection, id } = editing;
   const cfg = COLLECTIONS[collection];
-  const formData = new FormData(els.modalForm);
   const payload = {};
-
-  for (const f of cfg.fields) {
-    if (f.type === "boolean") {
-      payload[f.key] = els.modalForm.querySelector(`[name="${f.key}"]`).checked;
-    } else if (f.type === "number") {
-      const raw = formData.get(f.key);
-      payload[f.key] = raw === "" ? null : Number(raw);
-    } else if (f.type === "relation") {
-      const raw = String(formData.get(f.key) ?? "").trim();
-      payload[f.key] = findById(f.target, raw)?.id ?? raw;
-    } else {
-      payload[f.key] = String(formData.get(f.key) ?? "").trim();
-    }
-
-    const error = validateField(f, payload[f.key]);
-    if (error) {
-      const control = els.modalForm.elements.namedItem(f.key);
-      control.setCustomValidity(`${f.label}: ${error}`);
-      control.reportValidity();
-      return;
-    }
+  let firstInvalid = null;
+  for (const field of cfg.fields) {
+    const control = els.modalForm.elements.namedItem(field.key);
+    const value = readRecordValue(field, control);
+    payload[field.key] = value;
+    const error = getFormFieldError(field, control, value);
+    setFormFieldError(control, error);
+    if (error) firstInvalid ??= control;
+  }
+  updateFormValidationSummary();
+  if (firstInvalid) {
+    firstInvalid.focus();
+    return;
   }
 
-  const submit = els.modalForm.querySelector('[type="submit"]');
   submit.disabled = true;
   try {
     if (collection === "aprendices") {
       const students = await apiRequest("/aprendices", { detail: "Validación de documento" });
+      if (state.editing !== editing) return;
       if (hasDuplicateDocument(students, payload.documento, id)) {
         const control = els.modalForm.elements.namedItem("documento");
-        control.setCustomValidity(DUPLICATE_DOCUMENT_ERROR);
-        control.reportValidity();
+        setFormFieldError(control, DUPLICATE_DOCUMENT_ERROR);
+        updateFormValidationSummary();
+        control.focus();
         return;
       }
     }
@@ -977,10 +1048,18 @@ els.modalForm.addEventListener("submit", async (e) => {
         success: `${cfg.singular} guardado en db.json.`,
       });
     }
-    closeRecordModal();
+    if (state.editing === editing) closeRecordModal();
     await syncAllData(true);
   } catch (err) {
-    showRequestError(err, "No se pudo guardar el registro");
+    const control = state.editing === editing && err.field
+      ? els.modalForm.elements.namedItem(err.field) : null;
+    if (control) {
+      setFormFieldError(control, err.message);
+      updateFormValidationSummary();
+      control.focus();
+    } else {
+      showRequestError(err, "No se pudo guardar el registro");
+    }
   } finally {
     submit.disabled = false;
   }

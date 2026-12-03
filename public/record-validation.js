@@ -19,7 +19,7 @@ export function hasDuplicateDocument(aprendices, document, exceptId = null) {
 }
 
 const PERSON_FIELDS = [
-  { key: "documento", label: "Documento", type: "text", minLength: 3, maxLength: 11, required: true },
+  { key: "documento", label: "Documento", type: "text", digitsOnly: true, minLength: 3, maxLength: 11, required: true },
   { key: "nombres", label: "Nombres", type: "text", maxLength: PERSON_NAME_MAX, personName: true, required: true },
   { key: "apellidos", label: "Apellidos", type: "text", maxLength: PERSON_NAME_MAX, personName: true, required: true },
   { key: "correo", label: "Correo electrónico", type: "email", maxLength: 50, required: true },
@@ -41,7 +41,7 @@ export const COLLECTIONS = {
         required: true,
       },
       { key: "duracion", label: "Duración (meses)", type: "number", min: 1, max: 72, required: true },
-      { key: "estado", label: "Programa activo", type: "boolean", default: true },
+      { key: "estado", label: "Programa activo", type: "boolean", required: true, default: true },
     ],
   },
   aprendices: {
@@ -50,10 +50,9 @@ export const COLLECTIONS = {
     description: "Estudiantes registrados en el servidor JSON",
     fields: [
       ...PERSON_FIELDS,
-      { key: "telefono", label: "Teléfono", type: "tel", hint: "Colombia: 10 dígitos, con o sin +57." },
-      { key: "fechaNacimiento", label: "Fecha de nacimiento", type: "date", min: "1900-01-01", noFuture: true },
-      // MinSalud, Resolución 866 de 2021: nombre del municipio de residencia.
-      { key: "ciudad", label: "Ciudad", type: "text", maxLength: 200 },
+      { key: "telefono", label: "Teléfono", type: "tel", required: true, hint: "Colombia: 10 dígitos, con o sin +57." },
+      { key: "fechaNacimiento", label: "Fecha de nacimiento", type: "date", min: "1900-01-01", noFuture: true, required: true },
+      { key: "ciudad", label: "Ciudad", type: "text", maxLength: 30, required: true },
       {
         key: "estado",
         label: "Estado",
@@ -70,7 +69,7 @@ export const COLLECTIONS = {
     fields: [
       ...PERSON_FIELDS,
       { key: "especialidad", label: "Especialidad", type: "text", required: true, full: true },
-      { key: "estado", label: "Instructor activo", type: "boolean", default: true },
+      { key: "estado", label: "Instructor activo", type: "boolean", required: true, default: true },
     ],
   },
   cursos: {
@@ -79,7 +78,7 @@ export const COLLECTIONS = {
     description: "Cursos ofertados y su instructor asignado",
     fields: [
       { key: "nombre", label: "Nombre del curso", type: "text", maxLength: ACADEMIC_FIELD_MAX, required: true, full: true },
-      { key: "descripcion", label: "Descripción", type: "textarea", full: true },
+      { key: "descripcion", label: "Descripción", type: "textarea", required: true, full: true },
       { key: "horas", label: "Horas", type: "number", min: 1, max: 3000, required: true },
       {
         key: "instructorId",
@@ -141,7 +140,7 @@ export const COLLECTIONS = {
       },
       { key: "nota", label: "Nota", type: "number", min: 0, max: 5, step: 0.1, required: true },
       { key: "fecha", label: "Fecha", type: "date", required: true },
-      { key: "observacion", label: "Observación", type: "textarea", full: true },
+      { key: "observacion", label: "Observación", type: "textarea", required: true, full: true },
     ],
   },
 };
@@ -191,18 +190,15 @@ function validatePhone(value) {
 }
 
 export function validateField(field, value) {
-  if (field.type === "boolean") {
-    // Los formularios siempre envían un booleano. Las importaciones pueden omitirlo.
-    if (value !== undefined && typeof value !== "boolean") return "Debe ser verdadero o falso.";
-    return;
-  }
-
   if (value == null || (typeof value === "string" && !value.trim())) {
     if (field.required) return "Este campo es obligatorio.";
     return;
   }
 
   switch (field.type) {
+    case "boolean":
+      if (typeof value !== "boolean") return "Debe ser verdadero o falso.";
+      return;
     case "number":
       return validateNumber(field, value);
     case "select":
@@ -214,10 +210,12 @@ export function validateField(field, value) {
   }
 
   if (typeof value !== "string") return "Debe ser un texto.";
+  if (field.digitsOnly && !/^[0-9]+$/.test(value)) return "Ingresa únicamente dígitos del 0 al 9.";
   if (field.maxLength !== undefined) {
     const length = [...value.normalize("NFC")].length;
-    if (length < field.minLength) return `Escribe al menos ${field.minLength} caracteres.`;
-    if (length > field.maxLength) return `Escribe como máximo ${field.maxLength} caracteres.`;
+    const unit = field.digitsOnly ? "dígitos" : "caracteres";
+    if (length < field.minLength) return `Escribe al menos ${field.minLength} ${unit}.`;
+    if (length > field.maxLength) return `Escribe como máximo ${field.maxLength} ${unit}.`;
   }
   if (field.personName && (!/\p{L}/u.test(value) || /[\p{N}\r\n]/u.test(value))) {
     return "Escribe un nombre sin números y en una sola línea.";
