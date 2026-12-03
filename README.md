@@ -71,6 +71,8 @@ Antes de descargar y ejecutar el proyecto, asegúrate de tener instalado:
 - **Probar error 404**, en **Aprendices**, consulta un registro inexistente y muestra un aviso. Los mensajes de consulta, actualización y creación incluyen el estado HTTP de la respuesta.
 - **Descargar JSON** guarda una copia de los datos que están cargados en el cliente.
 
+Los formularios muestran juntos los campos obligatorios que faltan. El documento acepta de 3 a 11 dígitos, los nombres y apellidos hasta 25 caracteres por campo, la ciudad hasta 30 y el correo hasta 50. El teléfono colombiano debe tener 10 dígitos y puede incluir `+57`.
+
 ## Evidencia de ejecución y persistencia
 
 Las capturas muestran operaciones realizadas desde el navegador sobre una copia de prueba de `db.json`, con el servidor en primer plano en el puerto 3000. La imagen de ejecución reúne la captura del navegador y la salida real de la consola durante la misma prueba.
@@ -90,6 +92,27 @@ Las capturas muestran operaciones realizadas desde el navegador sobre una copia 
 | Crear una matrícula | `POST /matriculas` devolvió `201 Created` y se guardó la relación entre el aprendiz y el curso. |
 | Consultar una nota baja y probar un ID inexistente | La nota 2,7 apareció en rojo y se mostró la observación. La prueba recibió `404 Not Found` y la página siguió conectada. |
 
+### Cómo repetir la verificación
+
+Después de instalar las dependencias, ejecuta `npm test` desde la raíz. Las pruebas arrancan el servidor en un puerto libre con una copia temporal de `db.json`. En esa copia comprueban el alta, el cambio de estado, el borrado, los documentos duplicados, las referencias de matrícula y los errores HTTP.
+
+Para repetir la prueba desde el navegador, puedes abrir una terminal de PowerShell en el proyecto y ejecutar lo siguiente. Si el puerto 3001 está ocupado, elige otro libre.
+
+```powershell
+$copia = Join-Path ([System.IO.Path]::GetTempPath()) ("sena-qa-" + [guid]::NewGuid() + ".json")
+Copy-Item -LiteralPath db.json -Destination $copia
+$env:DB_FILE = $copia
+$env:PORT = '3001'
+npm start
+```
+
+Abre `http://127.0.0.1:3001/`, crea un aprendiz de prueba con un documento nuevo y busca ese documento en el archivo que la consola identifica como **Base JSON**. Desactiva al aprendiz y comprueba que `estado` pasó a `Inactivo`. Elimínalo con confirmación y verifica que dejó de aparecer en la copia. En la consola verás las respuestas de `POST`, `PATCH` y `DELETE`.
+
+### Si aparece «Sin conexión con el servidor»
+
+- Si la consola muestra `EADDRINUSE`, cierra la instancia anterior desde su terminal con `Ctrl+C` y vuelve a ejecutar `npm start`.
+- Si la página abre pero `/api/health` devuelve `404`, verifica que arrancaste el script del proyecto con `npm start`. Una instancia de `json-server` iniciada directamente puede servir la página sin las rutas del proyecto.
+
 ---
 
 ## Estructura del proyecto
@@ -97,10 +120,11 @@ Las capturas muestran operaciones realizadas desde el navegador sobre una copia 
 ```text
 ├── db.json               # Base de datos con las seis colecciones
 ├── server.js             # Servidor HTTP en 127.0.0.1:3000 (json-server + rutas /api/*)
-├── package.json          # Scripts (dev, start) y dependencias
+├── package.json          # Scripts (dev, start, test) y dependencias
 ├── package-lock.json     # Versiones exactas de paquetes
 ├── .gitignore            # Excluye node_modules/ y archivos temporales
 ├── docs/evidencia/       # Capturas de la ejecución
+├── tests/                # Pruebas de integración sobre una copia de la base
 └── public/
     ├── index.html        # Interfaz web
     ├── styles.css        # Estilos del aplicativo

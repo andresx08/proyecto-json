@@ -139,7 +139,7 @@ server.get("/api/health", (_req, res) => {
   res.json({
     ok: true,
     host: HOST,
-    port: PORT,
+    port: listener.address().port,
     file: basename(DB_FILE),
     collections,
   });
@@ -271,10 +271,10 @@ watch(DB_FILE).on("change", () => {
   }
 });
 
-server.listen(
+const listener = server.listen(
   PORT,
   () => {
-    console.log(`Servidor ejecutándose en http://${HOST}:${PORT}/`);
+    console.log(`Servidor ejecutándose en http://${HOST}:${listener.address().port}/`);
     console.log(`Base JSON: ${DB_FILE}`);
     console.log("Endpoints disponibles:", Object.keys(db.data).map((k) => `/${k}`).join(", "));
   },
