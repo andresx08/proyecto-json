@@ -6,7 +6,25 @@
     "start": "node server.js",
     "dev": "node --watch server.js"
   },
-  "devDependencies": {
-    "json-server": "^1.0.0-beta.15"
-  }
+  "description": "Aplicación de gestión académica con un cliente web, json-server y persistencia en db.json.",
+  "main": "server.js",
+  "dependencies": {
+    "@tinyhttp/app": "^3.0.14",
+    "@tinyhttp/cors": "^2.0.1",
+    "chokidar": "^5.0.0",
+    "json-server": "1.0.0-beta.15",
+    "lowdb": "^7.0.1",
+    "milliparsec": "^5.1.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/andresx08/proyecto-json.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/andresx08/proyecto-json/issues"
+  },
+  "homepage": "https://github.com/andresx08/proyecto-json#readme"
 }

@@ -1,128 +1,5 @@
-const COLLECTIONS = {
-  programas: {
-    label: "Programas",
-    singular: "Programa",
-    description: "Programas de formación almacenados en message.json",
-    fields: [
-      { key: "nombre", label: "Nombre del programa", type: "text", required: true, full: true },
-      { key: "codigo", label: "Código", type: "text", required: true, placeholder: "Ej: ADSO" },
-      {
-        key: "nivel",
-        label: "Nivel",
-        type: "select",
-        options: ["Tecnólogo", "Técnico", "Especialización", "Curso Corto"],
-        required: true,
-      },
-      { key: "duracion", label: "Duración (meses)", type: "number", min: 1, required: true },
-      { key: "estado", label: "Programa activo", type: "boolean", default: true },
-    ],
-  },
-  aprendices: {
-    label: "Aprendices",
-    singular: "Aprendiz",
-    description: "Estudiantes registrados en el servidor JSON",
-    fields: [
-      { key: "documento", label: "Documento", type: "text", required: true },
-      { key: "nombres", label: "Nombres", type: "text", required: true },
-      { key: "apellidos", label: "Apellidos", type: "text", required: true },
-      { key: "correo", label: "Correo electrónico", type: "email", required: true },
-      { key: "telefono", label: "Teléfono", type: "text" },
-      { key: "fechaNacimiento", label: "Fecha de nacimiento", type: "date" },
-      { key: "ciudad", label: "Ciudad", type: "text" },
-      {
-        key: "estado",
-        label: "Estado",
-        type: "select",
-        options: ["Activo", "Inactivo", "Egresado", "Retirado"],
-        required: true,
-      },
-    ],
-  },
-  instructores: {
-    label: "Instructores",
-    singular: "Instructor",
-    description: "Docentes e instructores disponibles",
-    fields: [
-      { key: "documento", label: "Documento", type: "text", required: true },
-      { key: "nombres", label: "Nombres", type: "text", required: true },
-      { key: "apellidos", label: "Apellidos", type: "text", required: true },
-      { key: "correo", label: "Correo electrónico", type: "email", required: true },
-      { key: "especialidad", label: "Especialidad", type: "text", required: true, full: true },
-      { key: "estado", label: "Instructor activo", type: "boolean", default: true },
-    ],
-  },
-  cursos: {
-    label: "Cursos",
-    singular: "Curso",
-    description: "Cursos ofertados y su instructor asignado",
-    fields: [
-      { key: "nombre", label: "Nombre del curso", type: "text", required: true, full: true },
-      { key: "descripcion", label: "Descripción", type: "textarea", full: true },
-      { key: "horas", label: "Horas", type: "number", min: 1, required: true },
-      {
-        key: "instructorId",
-        label: "Instructor",
-        type: "relation",
-        target: "instructores",
-        required: true,
-      },
-      {
-        key: "estado",
-        label: "Estado",
-        type: "select",
-        options: ["Disponible", "En curso", "Finalizado", "Inactivo"],
-        required: true,
-      },
-    ],
-  },
-  matriculas: {
-    label: "Matrículas",
-    singular: "Matrícula",
-    description: "Inscripciones de aprendices en cursos",
-    fields: [
-      {
-        key: "aprendizId",
-        label: "Aprendiz",
-        type: "relation",
-        target: "aprendices",
-        required: true,
-      },
-      {
-        key: "cursoId",
-        label: "Curso",
-        type: "relation",
-        target: "cursos",
-        required: true,
-      },
-      { key: "fechaMatricula", label: "Fecha de matrícula", type: "date", required: true },
-      {
-        key: "estado",
-        label: "Estado",
-        type: "select",
-        options: ["Matriculado", "En curso", "Finalizado", "Retirado"],
-        required: true,
-      },
-    ],
-  },
-  calificaciones: {
-    label: "Calificaciones",
-    singular: "Calificación",
-    description: "Notas asociadas a cada matrícula",
-    fields: [
-      {
-        key: "matriculaId",
-        label: "Matrícula",
-        type: "relation",
-        target: "matriculas",
-        required: true,
-        full: true,
-      },
-      { key: "nota", label: "Nota (0.0 - 5.0)", type: "number", min: 0, max: 5, step: 0.1, required: true },
-      { key: "fecha", label: "Fecha", type: "date", required: true },
-      { key: "observacion", label: "Observación", type: "textarea", full: true },
-    ],
-  },
-};
+import { requestJson } from "./api.js";
+import { COLLECTIONS, DUPLICATE_DOCUMENT_ERROR, hasDuplicateDocument, validateField } from "./record-validation.js";
 
 const JSON_TEMPLATES = {
   aprendices: {
@@ -259,46 +136,44 @@ function logApi(method, path, status, detail = "") {
   }
 }
 
-async function apiRequest(path, options = {}) {
-  const method = options.method ?? "GET";
-  const fetchOptions = {
-    method,
-    headers: {
-      Accept: "application/json",
-      ...(options.body !== undefined ? { "Content-Type": "application/json" } : {}),
-    },
-    ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
-  };
+const HTTP_STATUS_TEXT = { 200: "OK", 201: "Created", 404: "Not Found" };
 
-  const res = await fetch(path, fetchOptions);
-  let data = null;
-  const text = await res.text();
-  if (text) {
-    try {
-      data = JSON.parse(text);
-    } catch {
-      data = text;
-    }
+function showHttpResult(status, message, isError = false) {
+  const label = HTTP_STATUS_TEXT[status];
+  showToast(`HTTP ${status}${label ? ` ${label}` : ""} · ${message}`, isError);
+}
+
+function showRequestError(error, message) {
+  if (error.status) showHttpResult(error.status, `${message}: ${error.message}`, true);
+  else showToast(`${message}: ${error.message}`, true);
+}
+
+async function apiRequest(path, { method = "GET", body, detail = "", success } = {}) {
+  try {
+    const { data, status } = await requestJson(path, { method, body });
+    logApi(method, path, status, detail);
+    if (success) showHttpResult(status, success);
+    return data;
+  } catch (error) {
+    if (error.status) logApi(method, path, error.status, detail);
+    throw error;
   }
-  logApi(method, path, res.status, options.detail ?? "");
-  if (!res.ok) {
-    const errMsg = data?.error || `Error HTTP ${res.status}`;
-    throw new Error(errMsg);
-  }
-  return data;
 }
 
 function setServerOnline(online) {
   els.serverStatus.classList.remove("online", "offline");
   els.serverStatus.classList.add(online ? "online" : "offline");
   els.serverStatus.querySelector(".status-text").textContent = online
-    ? "Conectado · 127.0.0.1:3000"
+    ? `Conectado · ${window.location.host}`
     : "Sin conexión con el servidor";
 }
 
 async function syncAllData(silent = false) {
   try {
-    const snapshot = await apiRequest("/api/json", { detail: "Carga completa" });
+    const snapshot = await apiRequest("/api/json", {
+      detail: "Carga completa",
+      success: silent ? "" : "Datos actualizados.",
+    });
     state.db = {
       programas: Array.isArray(snapshot.programas) ? snapshot.programas : [],
       aprendices: Array.isArray(snapshot.aprendices) ? snapshot.aprendices : [],
@@ -312,12 +187,9 @@ async function syncAllData(silent = false) {
     els.lastSync.textContent = `Actualizado ${new Date().toLocaleTimeString()}`;
     updateNavCounts();
     render();
-    if (!silent) {
-      showToast("Datos recibidos desde message.json");
-    }
   } catch (err) {
     setServerOnline(false);
-    showToast(`No se pudo conectar: ${err.message}`, true);
+    showRequestError(err, "No se pudieron cargar los datos");
   }
 }
 
@@ -382,7 +254,7 @@ function renderGradeBadge(nota) {
   return `<span class="badge ${cls}">${num.toFixed(1)}</span>`;
 }
 
-function downloadJsonFile(data, filename = "message.json") {
+function downloadJsonFile(data, filename = "db.json") {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -401,13 +273,29 @@ function switchView(view) {
     btn.classList.toggle("active", !btn.hidden && btn.dataset.view === view);
   });
   render();
+  if (Object.hasOwn(COLLECTIONS, view)) refreshCollection(view);
+}
+
+async function refreshCollection(collection) {
+  try {
+    const rows = await apiRequest(`/${collection}`, {
+      detail: "Consulta de la colección",
+      success: "Consulta completada.",
+    });
+    if (state.view !== collection) return;
+    state.db[collection] = rows;
+    updateNavCounts();
+    renderCollectionView(collection);
+  } catch (error) {
+    if (state.view === collection) showRequestError(error, "No se pudo consultar la sección");
+  }
 }
 
 function render() {
   if (state.view === "dashboard") {
     els.viewTitle.textContent = "Resumen general";
     els.viewSubtitle.innerHTML =
-      "Conectado a <code>http://127.0.0.1:3000/</code> · Lee y alimenta <code>message.json</code> en tiempo real";
+      `Conectado a <code>${escapeHtml(window.location.origin)}/</code> · Lee y alimenta <code>db.json</code> en tiempo real`;
     els.primaryBtn.textContent = "+ Nuevo Aprendiz";
     renderDashboard();
   } else if (COLLECTIONS[state.view]) {
@@ -458,7 +346,7 @@ function renderDashboard() {
         <h3>Plataforma de Gestión Académica</h3>
         <p>
           Administra programas de formación, aprendices, instructores, cursos, matrículas y
-          calificaciones en tiempo real desde <code>message.json</code>.
+          calificaciones en tiempo real desde <code>db.json</code>.
         </p>
         <div class="sena-hero-metrics">
           <span class="hero-chip">Aprendices activos: ${activos}</span>
@@ -683,7 +571,7 @@ function getTableHeaders(collection) {
     case "instructores":
       return ["ID", "Documento", "Nombre completo", "Correo", "Especialidad", "Estado"];
     case "cursos":
-      return ["ID", "Curso", "Horas", "Instructor", "Estado"];
+      return ["ID", "Curso", "Intensidad horaria", "Instructor", "Estado"];
     case "matriculas":
       return ["ID", "Aprendiz", "Curso", "Fecha", "Estado"];
     case "calificaciones":
@@ -743,6 +631,9 @@ function renderCollectionView(collection) {
           <button class="btn btn-secondary btn-sm" id="btn-endpoint-json">
             Ver GET /${collection}
           </button>
+          ${collection === "aprendices"
+            ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-test-not-found">Probar error 404</button>'
+            : ""}
         </div>
       </div>
 
@@ -767,6 +658,9 @@ function renderCollectionView(collection) {
                             <div class="row-actions">
                               <button class="btn btn-secondary btn-sm" data-json-id="${escapeHtml(row.id)}">JSON</button>
                               <button class="btn btn-secondary btn-sm" data-edit-id="${escapeHtml(row.id)}">Editar</button>
+                              ${collection === "aprendices"
+                                ? `<button type="button" class="btn btn-secondary btn-sm" data-toggle-status-id="${escapeHtml(row.id)}">${row.estado === "Activo" ? "Desactivar" : "Activar"}</button>`
+                                : ""}
                               <button class="btn btn-danger btn-sm" data-delete-id="${escapeHtml(row.id)}">Eliminar</button>
                             </div>
                           </td>
@@ -800,10 +694,13 @@ function renderCollectionView(collection) {
 
   document.getElementById("btn-endpoint-json").addEventListener("click", async () => {
     try {
-      const liveData = await apiRequest(`/${collection}`, { detail: `Consulta /${collection}` });
+      const liveData = await apiRequest(`/${collection}`, {
+        detail: `Consulta /${collection}`,
+        success: "Consulta completada.",
+      });
       openJsonPreview(`GET /${collection}`, liveData);
     } catch (err) {
-      showToast(err.message, true);
+      showRequestError(err, "No se pudo consultar la colección");
     }
   });
 
@@ -824,6 +721,53 @@ function renderCollectionView(collection) {
   els.content.querySelectorAll("[data-delete-id]").forEach((btn) => {
     btn.addEventListener("click", () => deleteRecord(collection, btn.dataset.deleteId));
   });
+
+  document.getElementById("btn-test-not-found")?.addEventListener("click", testNotFound);
+  els.content.querySelectorAll("[data-toggle-status-id]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      try {
+        await toggleStudentStatus(btn.dataset.toggleStatusId);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  });
+}
+
+async function testNotFound() {
+  let testingMissingRecord = false;
+  try {
+    const students = await apiRequest("/aprendices");
+    let missingId = "prueba-404";
+    while (students.some((row) => String(row.id) === missingId)) missingId += "-";
+    testingMissingRecord = true;
+    await apiRequest(`/aprendices/${missingId}`, { detail: "Prueba de recurso inexistente" });
+    showToast("La prueba no recibió el 404 esperado.", true);
+  } catch (error) {
+    if (testingMissingRecord && error.status === 404) {
+      showHttpResult(404, "El aprendiz de la prueba no existe. Puedes seguir usando la página.", true);
+      return;
+    }
+    showRequestError(error, "No se pudo completar la prueba");
+  }
+}
+
+async function toggleStudentStatus(id) {
+  const student = findById("aprendices", id);
+  if (!student) return;
+  const estado = student.estado === "Activo" ? "Inactivo" : "Activo";
+  try {
+    await apiRequest(`/aprendices/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: { estado },
+      detail: "Cambio de estado",
+      success: `Estado actualizado a ${estado}.`,
+    });
+    await syncAllData(true);
+  } catch (error) {
+    showRequestError(error, "No se pudo cambiar el estado");
+  }
 }
 
 async function deleteRecord(collection, id) {
@@ -834,12 +778,20 @@ async function deleteRecord(collection, id) {
     await apiRequest(`/${collection}/${encodeURIComponent(id)}`, {
       method: "DELETE",
       detail: `Eliminado #${id}`,
+      success: "Registro eliminado.",
     });
-    showToast(`Registro #${id} eliminado de ${collection}`);
     await syncAllData(true);
   } catch (err) {
-    showToast(`Error al eliminar: ${err.message}`, true);
+    showRequestError(err, "No se pudo eliminar el registro");
   }
+}
+
+function getFieldHint(field) {
+  if (field.hint) return field.hint;
+  if (field.type === "number") return `De ${field.min} a ${field.max}.`;
+  if (field.minLength !== undefined) return `De ${field.minLength} a ${field.maxLength} caracteres.`;
+  if (field.maxLength !== undefined) return `Máximo ${field.maxLength} caracteres.`;
+  return "";
 }
 
 function openRecordModal(collection, existing = null) {
@@ -857,6 +809,10 @@ function openRecordModal(collection, existing = null) {
       const val = existing ? existing[f.key] : f.default ?? "";
       const fullClass = f.full ? " full" : "";
       const requiredAttr = f.required ? "required" : "";
+      const hint = getFieldHint(f);
+      const hintId = `f-${f.key}-hint`;
+      const hintAttr = hint ? `aria-describedby="${hintId}"` : "";
+      const hintHtml = hint ? `<p class="muted-small" id="${hintId}">${hint}</p>` : "";
 
       if (f.type === "boolean") {
         const checked = existing ? Boolean(existing[f.key]) : Boolean(f.default);
@@ -913,9 +869,10 @@ function openRecordModal(collection, existing = null) {
         return `
           <div class="field${fullClass}">
             <label for="f-${f.key}">${f.label}</label>
-            <textarea class="textarea" id="f-${f.key}" name="${f.key}" rows="3" ${requiredAttr}>${escapeHtml(
+            <textarea class="textarea" id="f-${f.key}" name="${f.key}" rows="3" ${requiredAttr} ${hintAttr}>${escapeHtml(
           val
         )}</textarea>
+            ${hintHtml}
           </div>
         `;
       }
@@ -934,7 +891,9 @@ function openRecordModal(collection, existing = null) {
             ${f.step !== undefined ? `step="${f.step}"` : ""}
             ${f.placeholder ? `placeholder="${escapeHtml(f.placeholder)}"` : ""}
             ${requiredAttr}
+            ${hintAttr}
           />
+          ${hintHtml}
         </div>
       `;
     })
@@ -957,6 +916,10 @@ function closeRecordModal() {
   state.editing = null;
 }
 
+els.modalForm.addEventListener("input", (e) => {
+  e.target.setCustomValidity("");
+});
+
 els.modalForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!state.editing) return;
@@ -973,32 +936,53 @@ els.modalForm.addEventListener("submit", async (e) => {
       payload[f.key] = raw === "" ? null : Number(raw);
     } else if (f.type === "relation") {
       const raw = String(formData.get(f.key) ?? "").trim();
-      payload[f.key] = /^\d+$/.test(raw) ? Number(raw) : raw;
+      payload[f.key] = findById(f.target, raw)?.id ?? raw;
     } else {
       payload[f.key] = String(formData.get(f.key) ?? "").trim();
     }
+
+    const error = validateField(f, payload[f.key]);
+    if (error) {
+      const control = els.modalForm.elements.namedItem(f.key);
+      control.setCustomValidity(`${f.label}: ${error}`);
+      control.reportValidity();
+      return;
+    }
   }
 
+  const submit = els.modalForm.querySelector('[type="submit"]');
+  submit.disabled = true;
   try {
+    if (collection === "aprendices") {
+      const students = await apiRequest("/aprendices", { detail: "Validación de documento" });
+      if (hasDuplicateDocument(students, payload.documento, id)) {
+        const control = els.modalForm.elements.namedItem("documento");
+        control.setCustomValidity(DUPLICATE_DOCUMENT_ERROR);
+        control.reportValidity();
+        return;
+      }
+    }
     if (id !== null) {
       await apiRequest(`/${collection}/${encodeURIComponent(id)}`, {
         method: "PUT",
         body: payload,
         detail: `Actualizado #${id}`,
+        success: `${cfg.singular} actualizado en db.json.`,
       });
-      showToast(`${cfg.singular} #${id} actualizado en message.json`);
     } else {
-      const created = await apiRequest(`/${collection}`, {
+      await apiRequest(`/${collection}`, {
         method: "POST",
         body: payload,
         detail: `Creado en /${collection}`,
+        success: `${cfg.singular} guardado en db.json.`,
       });
-      showToast(`${cfg.singular} #${created.id} guardado en message.json`);
     }
     closeRecordModal();
     await syncAllData(true);
   } catch (err) {
-    showToast(`Error guardando: ${err.message}`, true);
+    showRequestError(err, "No se pudo guardar el registro");
+  } finally {
+    submit.disabled = false;
   }
 });
 
@@ -1188,10 +1172,10 @@ function renderJsonCenter() {
     try {
       downloadJsonFile(
         JSON.parse(liveBox.textContent),
-        state.jsonSource === "ALL" ? "message.json" : `${state.jsonSource}.json`
+        state.jsonSource === "ALL" ? "db.json" : `${state.jsonSource}.json`
       );
     } catch {
-      downloadJsonFile(state.db, "message.json");
+      downloadJsonFile(state.db, "db.json");
     }
   });
 
@@ -1272,7 +1256,7 @@ function renderJsonCenter() {
   document.getElementById("btn-replace-json").addEventListener("click", async () => {
     if (
       !confirm(
-        "¿Reemplazar todo el contenido de message.json con el JSON del editor? Esta acción sobrescribe los registros actuales."
+        "¿Reemplazar todo el contenido de db.json con el JSON del editor? Esta acción sobrescribe los registros actuales."
       )
     ) {
       return;
@@ -1282,7 +1266,7 @@ function renderJsonCenter() {
       const result = await apiRequest("/api/json", {
         method: "PUT",
         body: parsed,
-        detail: "Reemplazo total message.json",
+        detail: "Reemplazo total db.json",
       });
       showToast(result.message ?? "Base JSON reemplazada");
       await syncAllData(true);
@@ -1335,8 +1319,8 @@ els.primaryBtn.addEventListener("click", () => {
 });
 
 els.exportTopBtn.addEventListener("click", () => {
-  downloadJsonFile(state.db, "message.json");
-  showToast("Descargando copia de message.json");
+  downloadJsonFile(state.db, "db.json");
+  showToast("Descargando copia de db.json");
 });
 
 els.syncAllBtn.addEventListener("click", () => syncAllData(false));
