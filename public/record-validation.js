@@ -1,3 +1,5 @@
+import { COLOMBIA_DEPARTAMENTOS, getMunicipiosByDepartamento } from "./colombia-geo.js";
+
 const PERSON_NAME_MAX = 25;
 const ACADEMIC_FIELD_MAX = 100;
 // RFC 5321, §4.5.3.1: límite en octetos de la parte local del correo.
@@ -10,13 +12,23 @@ export function normalizeDocument(document) {
   return String(document ?? "").trim().toUpperCase();
 }
 
+export function isDeletedRecord(row) {
+  return Boolean(row && row.deletedAt);
+}
+
 export function hasDuplicateDocument(aprendices, document, exceptId = null) {
   const normalized = normalizeDocument(document);
   return aprendices.some((row) =>
+    !isDeletedRecord(row) &&
     (exceptId === null || String(row.id) !== String(exceptId)) &&
     normalizeDocument(row.documento) === normalized
   );
 }
+
+export const DOCUMENT_TYPE_LABELS = {
+  CC: "CC — Cédula de Ciudadanía",
+  TI: "TI — Tarjeta de Identidad",
+};
 
 const PERSON_FIELDS = [
   { key: "documento", label: "Documento", type: "text", digitsOnly: true, minLength: 3, maxLength: 11, required: true },
@@ -29,7 +41,7 @@ export const COLLECTIONS = {
   programas: {
     label: "Programas",
     singular: "Programa",
-    description: "Programas de formación almacenados en db.json",
+    description: "Programas de formación ofertados por el SENA",
     fields: [
       { key: "nombre", label: "Nombre del programa", type: "text", maxLength: ACADEMIC_FIELD_MAX, required: true, full: true },
       { key: "codigo", label: "Código", type: "text", maxLength: ACADEMIC_FIELD_MAX, required: true, placeholder: "Ej: ADSO" },
@@ -47,12 +59,34 @@ export const COLLECTIONS = {
   aprendices: {
     label: "Aprendices",
     singular: "Aprendiz",
-    description: "Estudiantes registrados en el servidor JSON",
+    description: "Estudiantes registrados en la plataforma",
     fields: [
+      {
+        key: "tipoDocumento",
+        label: "Tipo de documento",
+        type: "select",
+        options: Object.keys(DOCUMENT_TYPE_LABELS),
+        optionLabels: DOCUMENT_TYPE_LABELS,
+        required: true,
+        hint: "Menores de edad: TI. Mayores de 18 años: CC.",
+      },
       ...PERSON_FIELDS,
       { key: "telefono", label: "Teléfono", type: "tel", required: true, hint: "Colombia: 10 dígitos, con o sin +57." },
-      { key: "fechaNacimiento", label: "Fecha de nacimiento", type: "date", min: "1900-01-01", noFuture: true, required: true },
-      { key: "ciudad", label: "Ciudad", type: "text", maxLength: 30, required: true },
+      { key: "fechaNacimiento", label: "Fecha de nacimiento", type: "date", min: "1900-01-01", noFuture: true, minAge: 14, required: true, hint: "Edad mínima: 14 años." },
+      {
+        key: "departamento",
+        label: "Departamento",
+        type: "select",
+        options: COLOMBIA_DEPARTAMENTOS,
+        required: true,
+      },
+      {
+        key: "ciudad",
+        label: "Municipio",
+        type: "municipality",
+        dependsOn: "departamento",
+        required: true,
+      },
       {
         key: "estado",
         label: "Estado",
@@ -67,6 +101,14 @@ export const COLLECTIONS = {
     singular: "Instructor",
     description: "Docentes e instructores disponibles",
     fields: [
+      {
+        key: "tipoDocumento",
+        label: "Tipo de documento",
+        type: "select",
+        options: Object.keys(DOCUMENT_TYPE_LABELS),
+        optionLabels: DOCUMENT_TYPE_LABELS,
+        required: true,
+      },
       ...PERSON_FIELDS,
       { key: "especialidad", label: "Especialidad", type: "text", required: true, full: true },
       { key: "estado", label: "Instructor activo", type: "boolean", required: true, default: true },
@@ -171,6 +213,12 @@ function validateDate(field, value) {
   if (field.noFuture && new Date(`${value}T00:00:00`) > new Date()) {
     return "La fecha de nacimiento no puede ser futura.";
   }
+  if (field.minAge !== undefined) {
+    const age = calculateAge(value);
+    if (age !== null && age < field.minAge) {
+      return `La edad mínima para registrarse es de ${field.minAge} años.`;
+    }
+  }
 }
 
 function validateEmail(value) {
@@ -204,6 +252,9 @@ export function validateField(field, value) {
     case "select":
       if (!field.options.includes(value)) return "Selecciona una opción válida.";
       return;
+    case "municipality":
+      if (typeof value !== "string" || !value.trim()) return "Selecciona un municipio válido.";
+      return;
     case "relation":
       if (typeof value !== "string" && !Number.isSafeInteger(value)) return "Selecciona un registro válido.";
       return;
@@ -223,4 +274,43 @@ export function validateField(field, value) {
   if (field.type === "email") return validateEmail(value);
   if (field.type === "tel") return validatePhone(value);
   if (field.type === "date") return validateDate(field, value);
+}
+
+export function calculateAge(birthDate, now = new Date()) {
+  if (typeof birthDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) return null;
+  const [year, month, day] = birthDate.split("-").map(Number);
+  let age = now.getFullYear() - year;
+  const currentMonth = now.getMonth() + 1;
+  if (currentMonth < month || (currentMonth === month && now.getDate() < day)) {
+    age -= 1;
+  }
+  return age;
+}
+
+export function validateRecordCrossFields(collection, record, now = new Date()) {
+  if (collection !== "aprendices" || !record) return;
+  const age = calculateAge(record.fechaNacimiento, now);
+  if (age !== null && record.tipoDocumento) {
+    if (age < 18 && record.tipoDocumento === "CC") {
+      return {
+        field: "tipoDocumento",
+        error: "Un aprendiz menor de edad no puede registrarse con Cédula de Ciudadanía (CC). Usa Tarjeta de Identidad (TI).",
+      };
+    }
+    if (age >= 18 && record.tipoDocumento === "TI") {
+      return {
+        field: "tipoDocumento",
+        error: "La Tarjeta de Identidad (TI) aplica únicamente para menores de 18 años.",
+      };
+    }
+  }
+  if (record.departamento && record.ciudad) {
+    const municipios = getMunicipiosByDepartamento(record.departamento);
+    if (!municipios.includes(record.ciudad)) {
+      return {
+        field: "ciudad",
+        error: "Selecciona un municipio válido para el departamento elegido.",
+      };
+    }
+  }
 }

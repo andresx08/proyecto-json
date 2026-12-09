@@ -1,82 +1,41 @@
 import { requestJson } from "./api.js";
-import { COLLECTIONS, DUPLICATE_DOCUMENT_ERROR, hasDuplicateDocument, validateField } from "./record-validation.js";
+import { getMunicipiosByDepartamento } from "./colombia-geo.js";
+import {
+  COLLECTIONS, DUPLICATE_DOCUMENT_ERROR, hasDuplicateDocument, isDeletedRecord, validateField, validateRecordCrossFields,
+} from "./record-validation.js";
 
-const JSON_TEMPLATES = {
-  aprendices: {
-    aprendices: [
-      {
-        documento: "1004567890",
-        nombres: "Sofía",
-        apellidos: "Castro Vargas",
-        correo: "sofia.castro@example.com",
-        telefono: "3157778899",
-        fechaNacimiento: "2004-03-22",
-        ciudad: "Neiva",
-        estado: "Activo",
-      },
-    ],
-  },
-  programas: {
-    programas: [
-      {
-        nombre: "Gestión de Redes de Datos",
-        codigo: "GRD",
-        nivel: "Tecnólogo",
-        duracion: 24,
-        estado: true,
-      },
-    ],
-  },
-  cursos: {
-    cursos: [
-      {
-        nombre: "Node.js y APIs REST",
-        descripcion: "Construcción de servicios backend con JavaScript y JSON",
-        horas: 40,
-        instructorId: 1,
-        estado: "Disponible",
-      },
-    ],
-  },
-  matriculas: {
-    matriculas: [
-      {
-        aprendizId: 2,
-        cursoId: 2,
-        fechaMatricula: new Date().toISOString().slice(0, 10),
-        estado: "Matriculado",
-      },
-    ],
-  },
-  calificaciones: {
-    calificaciones: [
-      {
-        matriculaId: 1,
-        nota: 4.8,
-        observacion: "Excelente dominio técnico",
-        fecha: new Date().toISOString().slice(0, 10),
-      },
-    ],
-  },
-};
-
-const state = {
-  view: "dashboard",
-  db: {
+function emptyCollections() {
+  return {
     programas: [],
     aprendices: [],
     instructores: [],
     cursos: [],
     matriculas: [],
     calificaciones: [],
-  },
+  };
+}
+
+function emptyTrashMap() {
+  return {
+    programas: new Map(),
+    aprendices: new Map(),
+    instructores: new Map(),
+    cursos: new Map(),
+    matriculas: new Map(),
+    calificaciones: new Map(),
+  };
+}
+
+const state = {
+  view: "dashboard",
+  db: emptyCollections(),
+  deletedDb: emptyCollections(),
+  allDb: emptyCollections(),
+  sessionDeleted: emptyTrashMap(),
   search: "",
   statusFilter: "ALL",
-  jsonSource: "ALL",
-  jsonQuery: "",
-  jsonFeedTarget: "AUTO",
-  jsonDraft: JSON.stringify(JSON_TEMPLATES.aprendices, null, 2),
-  logs: [],
+  showTrash: false,
+  dashboardTab: "matriculas",
   editing: null,
 };
 
@@ -90,21 +49,22 @@ const els = {
   serverStatus: document.getElementById("server-status"),
   lastSync: document.getElementById("last-sync"),
   primaryBtn: document.getElementById("btn-primary-action"),
-  exportTopBtn: document.getElementById("btn-export-top"),
   syncAllBtn: document.getElementById("btn-sync-all"),
+  mobileBottomNav: document.getElementById("mobile-bottom-nav"),
+  mobileMoreBtn: document.getElementById("btn-mobile-more"),
+  mobileSheet: document.getElementById("mobile-sheet"),
+  mobileSheetClose: document.getElementById("mobile-sheet-close"),
+  mobileSyncBtn: document.getElementById("btn-mobile-sync"),
   modal: document.getElementById("record-modal"),
   modalTitle: document.getElementById("modal-title"),
   modalSubtitle: document.getElementById("modal-subtitle"),
   modalForm: document.getElementById("record-form"),
   modalClose: document.getElementById("modal-close"),
-  previewModal: document.getElementById("json-preview-modal"),
-  previewTitle: document.getElementById("preview-title"),
-  previewCode: document.getElementById("preview-code"),
-  previewClose: document.getElementById("preview-close"),
-  previewCopy: document.getElementById("preview-copy"),
-  previewOk: document.getElementById("preview-ok"),
   toastContainer: document.getElementById("toast-container"),
 };
+
+const BOTTOM_DIRECT_VIEWS = new Set(["dashboard", "aprendices", "instructores", "cursos"]);
+const MOBILE_MEDIA = window.matchMedia("(max-width: 960px)");
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -115,74 +75,68 @@ function escapeHtml(value) {
     .replaceAll("'", "&#39;");
 }
 
-function showToast(message, isError = false) {
+function showToast(message, isError = false, action = null) {
   const toast = document.createElement("div");
   toast.className = `toast${isError ? " error" : ""}`;
-  toast.textContent = message;
-  els.toastContainer.appendChild(toast);
-  setTimeout(() => toast.remove(), 3500);
-}
-
-function logApi(method, path, status, detail = "") {
-  state.logs.unshift({
-    time: new Date().toLocaleTimeString(),
-    method,
-    path,
-    status,
-    detail,
-  });
-  if (state.logs.length > 30) {
-    state.logs.length = 30;
+  const text = document.createElement("span");
+  text.textContent = message;
+  toast.appendChild(text);
+  if (action) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "toast-action";
+    btn.textContent = action.label;
+    btn.addEventListener("click", () => {
+      toast.remove();
+      action.onClick();
+    });
+    toast.appendChild(btn);
   }
-}
-
-const HTTP_STATUS_TEXT = { 200: "OK", 201: "Created", 404: "Not Found" };
-
-function showHttpResult(status, message, isError = false) {
-  const label = HTTP_STATUS_TEXT[status];
-  showToast(`HTTP ${status}${label ? ` ${label}` : ""} · ${message}`, isError);
+  els.toastContainer.appendChild(toast);
+  setTimeout(() => toast.remove(), action ? 6000 : 3500);
 }
 
 function showRequestError(error, message) {
-  if (error.status) showHttpResult(error.status, `${message}: ${error.message}`, true);
-  else showToast(`${message}: ${error.message}`, true);
+  const detail = error?.message && !/^Error HTTP \d+/.test(error.message) ? `: ${error.message}` : ".";
+  showToast(`${message}${detail}`, true);
 }
 
-async function apiRequest(path, { method = "GET", body, detail = "", success } = {}) {
-  try {
-    const { data, status } = await requestJson(path, { method, body });
-    logApi(method, path, status, detail);
-    if (success) showHttpResult(status, success);
-    return data;
-  } catch (error) {
-    if (error.status) logApi(method, path, error.status, detail);
-    throw error;
-  }
+async function apiRequest(path, { method = "GET", body, success } = {}) {
+  const { data } = await requestJson(path, { method, body });
+  if (success) showToast(success);
+  return data;
 }
 
 function setServerOnline(online) {
   els.serverStatus.classList.remove("online", "offline");
   els.serverStatus.classList.add(online ? "online" : "offline");
   els.serverStatus.querySelector(".status-text").textContent = online
-    ? `Conectado · ${window.location.host}`
-    : "Sin conexión con el servidor";
+    ? "En línea"
+    : "Sin conexión";
+}
+
+function applyCollectionData(collection, rows) {
+  const sessionMap = state.sessionDeleted[collection] ?? new Map();
+  const list = (Array.isArray(rows) ? rows : []).map((row) => {
+    const deletedAt = sessionMap.get(String(row.id));
+    if (deletedAt && !isDeletedRecord(row)) {
+      return { ...row, deletedAt };
+    }
+    return row;
+  });
+  state.allDb[collection] = list;
+  state.db[collection] = list.filter((row) => !isDeletedRecord(row));
+  state.deletedDb[collection] = list.filter((row) => isDeletedRecord(row));
 }
 
 async function syncAllData(silent = false) {
   try {
-    const snapshot = await apiRequest("/api/json", {
-      detail: "Carga completa",
+    const snapshot = await apiRequest("/api/json?includeDeleted=true", {
       success: silent ? "" : "Datos actualizados.",
     });
-    state.db = {
-      programas: Array.isArray(snapshot.programas) ? snapshot.programas : [],
-      aprendices: Array.isArray(snapshot.aprendices) ? snapshot.aprendices : [],
-      instructores: Array.isArray(snapshot.instructores) ? snapshot.instructores : [],
-      cursos: Array.isArray(snapshot.cursos) ? snapshot.cursos : [],
-      matriculas: Array.isArray(snapshot.matriculas) ? snapshot.matriculas : [],
-      calificaciones: Array.isArray(snapshot.calificaciones) ? snapshot.calificaciones : [],
-      ...snapshot,
-    };
+    for (const key of Object.keys(COLLECTIONS)) {
+      applyCollectionData(key, snapshot[key]);
+    }
     setServerOnline(true);
     els.lastSync.textContent = `Actualizado ${new Date().toLocaleTimeString()}`;
     updateNavCounts();
@@ -195,35 +149,68 @@ async function syncAllData(silent = false) {
 
 function updateNavCounts() {
   for (const key of Object.keys(COLLECTIONS)) {
-    const el = document.querySelector(`[data-count="${key}"]`);
-    if (el) {
-      const list = state.db[key];
-      el.textContent = Array.isArray(list) ? list.length : 0;
-    }
+    const list = state.db[key];
+    const count = Array.isArray(list) ? list.length : 0;
+    document.querySelectorAll(`[data-count="${key}"]`).forEach((el) => {
+      el.textContent = count;
+    });
   }
 }
 
-function findById(collection, id) {
-  const list = state.db[collection] ?? [];
+function findById(collection, id, includeDeleted = true) {
+  const source = includeDeleted ? state.allDb[collection] : state.db[collection];
+  const list = source ?? [];
   return list.find((item) => String(item.id) === String(id));
 }
 
 function formatRelationLabel(target, item) {
   if (!item) return "—";
+  const suffix = isDeletedRecord(item) ? " (en papelera)" : "";
   if (target === "instructores" || target === "aprendices") {
-    return `${item.nombres ?? ""} ${item.apellidos ?? ""}`.trim() || `#${item.id}`;
+    const name = `${item.nombres ?? ""} ${item.apellidos ?? ""}`.trim() || "Sin nombre";
+    return `${name}${suffix}`;
   }
   if (target === "cursos") {
-    return item.nombre ?? `#${item.id}`;
+    return `${item.nombre ?? "Sin nombre"}${suffix}`;
   }
   if (target === "matriculas") {
     const aprendiz = findById("aprendices", item.aprendizId);
     const curso = findById("cursos", item.cursoId);
-    const aName = aprendiz ? `${aprendiz.nombres} ${aprendiz.apellidos}` : `Aprendiz #${item.aprendizId}`;
-    const cName = curso ? curso.nombre : `Curso #${item.cursoId}`;
-    return `#${item.id} · ${aName} — ${cName}`;
+    const aName = aprendiz ? `${aprendiz.nombres} ${aprendiz.apellidos}` : "Aprendiz";
+    const cName = curso ? curso.nombre : "Curso";
+    return `${aName} — ${cName}${suffix}`;
   }
-  return item.nombre ?? `#${item.id}`;
+  return `${item.nombre ?? "Sin nombre"}${suffix}`;
+}
+
+function formatDeletedAt(isoDate) {
+  if (!isoDate) return "";
+  const date = new Date(isoDate);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString("es-CO", {
+    day: "numeric",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function getRecordDisplayName(collection, row) {
+  if (!row) return "este registro";
+  if (collection === "aprendices" || collection === "instructores") {
+    return `${row.nombres ?? ""} ${row.apellidos ?? ""}`.trim() || "este registro";
+  }
+  if (collection === "programas" || collection === "cursos") {
+    return row.nombre || "este registro";
+  }
+  if (collection === "matriculas") {
+    return formatRelationLabel("matriculas", row);
+  }
+  if (collection === "calificaciones") {
+    const mat = findById("matriculas", row.matriculaId);
+    return mat ? `la calificación de ${formatRelationLabel("matriculas", mat)}` : "esta calificación";
+  }
+  return "este registro";
 }
 
 function renderStatusBadge(value) {
@@ -254,36 +241,51 @@ function renderGradeBadge(nota) {
   return `<span class="badge ${cls}">${num.toFixed(1)}</span>`;
 }
 
-function downloadJsonFile(data, filename = "db.json") {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+function openMobileSheet() {
+  els.mobileSheet.classList.remove("hidden");
+  els.mobileMoreBtn.setAttribute("aria-expanded", "true");
+  document.body.classList.add("sheet-open");
 }
 
-function switchView(view) {
-  state.view = view;
-  state.search = "";
-  state.statusFilter = "ALL";
+function closeMobileSheet() {
+  els.mobileSheet.classList.add("hidden");
+  els.mobileMoreBtn.setAttribute("aria-expanded", "false");
+  document.body.classList.remove("sheet-open");
+}
+
+function updateActiveNav(view) {
   els.backToSummaryBtn.hidden = view === "dashboard";
   document.querySelectorAll(".nav-item").forEach((btn) => {
     btn.classList.toggle("active", !btn.hidden && btn.dataset.view === view);
   });
+  document.querySelectorAll(".bottom-nav-item[data-view]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.view === view);
+  });
+  els.mobileMoreBtn.classList.toggle("active", !BOTTOM_DIRECT_VIEWS.has(view));
+  document.querySelectorAll(".sheet-tile[data-sheet-view]").forEach((tile) => {
+    tile.classList.toggle("active", tile.dataset.sheetView === view);
+  });
+}
+
+function switchView(view, { scrollTop = false } = {}) {
+  state.view = view;
+  state.search = "";
+  state.statusFilter = "ALL";
+  state.showTrash = false;
+  closeMobileSheet();
+  updateActiveNav(view);
   render();
+  if (scrollTop || MOBILE_MEDIA.matches) {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
   if (Object.hasOwn(COLLECTIONS, view)) refreshCollection(view);
 }
 
 async function refreshCollection(collection) {
   try {
-    const rows = await apiRequest(`/${collection}`, {
-      detail: "Consulta de la colección",
-      success: "Consulta completada.",
-    });
+    const rows = await apiRequest(`/${collection}?includeDeleted=true`);
     if (state.view !== collection) return;
-    state.db[collection] = rows;
+    applyCollectionData(collection, rows);
     updateNavCounts();
     renderCollectionView(collection);
   } catch (error) {
@@ -291,18 +293,25 @@ async function refreshCollection(collection) {
   }
 }
 
+const FEMININE_COLLECTIONS = new Set(["matriculas", "calificaciones"]);
+
+function newRecordButtonLabel(collection) {
+  const cfg = COLLECTIONS[collection];
+  const prefix = FEMININE_COLLECTIONS.has(collection) ? "Nueva" : "Nuevo";
+  return `+ ${prefix} ${cfg.singular}`;
+}
+
 function render() {
   if (state.view === "dashboard") {
     els.viewTitle.textContent = "Resumen general";
-    els.viewSubtitle.innerHTML =
-      `Conectado a <code>${escapeHtml(window.location.origin)}/</code> · Lee y alimenta <code>db.json</code> en tiempo real`;
+    els.viewSubtitle.textContent = "Consulta y administra la información académica del SENA";
     els.primaryBtn.textContent = "+ Nuevo Aprendiz";
     renderDashboard();
   } else if (COLLECTIONS[state.view]) {
     const cfg = COLLECTIONS[state.view];
     els.viewTitle.textContent = cfg.label;
     els.viewSubtitle.textContent = cfg.description;
-    els.primaryBtn.textContent = `+ Nuevo ${cfg.singular}`;
+    els.primaryBtn.textContent = newRecordButtonLabel(state.view);
     renderCollectionView(state.view);
   }
 }
@@ -333,8 +342,9 @@ function renderDashboard() {
       : "—";
   const activos = aprendices.filter((a) => a.estado === "Activo").length;
 
-  const recentCalificaciones = [...calificaciones].slice(-5).reverse();
-  const recentMatriculas = [...matriculas].slice(-5).reverse();
+  const recentCalificaciones = [...calificaciones].slice(-4).reverse();
+  const recentMatriculas = [...matriculas].slice(-4).reverse();
+  const activeTab = state.dashboardTab === "calificaciones" ? "calificaciones" : "matriculas";
 
   els.content.innerHTML = `
     <div class="sena-hero">
@@ -344,14 +354,14 @@ function renderDashboard() {
           <span>Servicio Nacional de Aprendizaje · SENA</span>
         </div>
         <h3>Plataforma de Gestión Académica</h3>
-        <p>
+        <p class="sena-hero-desc">
           Administra programas de formación, aprendices, instructores, cursos, matrículas y
-          calificaciones en tiempo real desde <code>db.json</code>.
+          calificaciones desde un solo lugar.
         </p>
         <div class="sena-hero-metrics">
-          <span class="hero-chip">Aprendices activos: ${activos}</span>
-          <span class="hero-chip">Programas: ${programas.length}</span>
-          <span class="hero-chip">Promedio notas: ${avgNota}</span>
+          <span class="hero-chip"><span class="chip-label">Activos</span><strong>${activos}</strong></span>
+          <span class="hero-chip"><span class="chip-label">Programas</span><strong>${programas.length}</strong></span>
+          <span class="hero-chip"><span class="chip-label">Promedio</span><strong>${avgNota}</strong></span>
         </div>
       </div>
 
@@ -383,116 +393,152 @@ function renderDashboard() {
         .map(([key, cfg]) => {
           const count = Array.isArray(state.db[key]) ? state.db[key].length : 0;
           return `
-            <div class="stat-card" data-jump="${key}">
+            <button type="button" class="stat-card" data-jump="${key}">
               <div class="stat-top">
                 <div class="stat-label">${cfg.label}</div>
                 <div class="stat-icon">${COLLECTION_ICONS[key] ?? ""}</div>
               </div>
               <div class="stat-value">${count}</div>
-              <div class="stat-hint">Gestionar ${cfg.label.toLowerCase()} →</div>
-            </div>
+              <div class="stat-hint">Ver ${cfg.label.toLowerCase()} →</div>
+            </button>
           `;
         })
         .join("")}
     </div>
 
-    <div class="card">
+    <div class="card quick-actions-card">
       <div class="card-header">
-        <h3>Acciones rápidas SENA</h3>
-        <span class="badge badge-success">Promedio notas: ${avgNota} · Aprendices activos: ${activos}</span>
+        <h3>Acciones rápidas</h3>
+        <span class="badge badge-success quick-actions-summary">Promedio: ${avgNota} · Activos: ${activos}</span>
       </div>
       <div class="card-body quick-actions">
-        <button class="btn btn-primary" data-quick-new="aprendices">+ Registrar Aprendiz</button>
-        <button class="btn btn-secondary" data-quick-new="programas">+ Nuevo Programa</button>
-        <button class="btn btn-secondary" data-quick-new="cursos">+ Crear Curso</button>
-        <button class="btn btn-secondary" data-quick-new="matriculas">+ Nueva Matrícula</button>
-        <button class="btn btn-secondary" data-quick-new="calificaciones">+ Registrar Calificación</button>
+        <button class="btn btn-primary" data-quick-new="aprendices">+ Aprendiz</button>
+        <button class="btn btn-secondary" data-quick-new="programas">+ Programa</button>
+        <button class="btn btn-secondary" data-quick-new="cursos">+ Curso</button>
+        <button class="btn btn-secondary" data-quick-new="matriculas">+ Matrícula</button>
+        <button class="btn btn-secondary" data-quick-new="calificaciones">+ Calificación</button>
       </div>
     </div>
 
-    <div class="grid-2">
-      <div class="card">
-        <div class="card-header">
-          <h3>Últimas matrículas</h3>
-          <button class="btn btn-secondary btn-sm" data-jump="matriculas">Ver todas</button>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Aprendiz</th>
-                <th>Curso</th>
-                <th>Fecha</th>
-                <th>Estado</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${
-                recentMatriculas.length === 0
-                  ? '<tr><td colspan="4" class="empty-state">Sin matrículas registradas</td></tr>'
-                  : recentMatriculas
-                      .map((m) => {
-                        const aprendiz = findById("aprendices", m.aprendizId);
-                        const curso = findById("cursos", m.cursoId);
-                        return `
-                          <tr>
-                            <td>${escapeHtml(formatRelationLabel("aprendices", aprendiz))}</td>
-                            <td>${escapeHtml(formatRelationLabel("cursos", curso))}</td>
-                            <td>${escapeHtml(m.fechaMatricula)}</td>
-                            <td>${renderStatusBadge(m.estado)}</td>
-                          </tr>
-                        `;
-                      })
-                      .join("")
-              }
-            </tbody>
-          </table>
-        </div>
+    <div class="recent-section">
+      <div class="recent-tabs" role="tablist" aria-label="Actividad reciente">
+        <button
+          type="button"
+          role="tab"
+          class="recent-tab${activeTab === "matriculas" ? " active" : ""}"
+          aria-selected="${activeTab === "matriculas"}"
+          data-recent-tab="matriculas"
+        >
+          Matrículas (${recentMatriculas.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="recent-tab${activeTab === "calificaciones" ? " active" : ""}"
+          aria-selected="${activeTab === "calificaciones"}"
+          data-recent-tab="calificaciones"
+        >
+          Calificaciones (${recentCalificaciones.length})
+        </button>
       </div>
 
-      <div class="card">
-        <div class="card-header">
-          <h3>Últimas calificaciones</h3>
-          <button class="btn btn-secondary btn-sm" data-jump="calificaciones">Ver todas</button>
+      <div class="grid-2 recent-grid">
+        <div class="card recent-panel${activeTab === "matriculas" ? " is-active" : ""}" data-recent-panel="matriculas">
+          <div class="card-header">
+            <h3>Últimas matrículas</h3>
+            <button class="btn btn-secondary btn-sm" data-jump="matriculas">Ver todas</button>
+          </div>
+          <div class="table-wrap">
+            <table class="responsive-table recent-table">
+              <thead>
+                <tr>
+                  <th>Aprendiz</th>
+                  <th>Curso</th>
+                  <th>Fecha</th>
+                  <th>Estado</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${
+                  recentMatriculas.length === 0
+                    ? '<tr><td colspan="4" class="empty-state">Sin matrículas registradas</td></tr>'
+                    : recentMatriculas
+                        .map((m) => {
+                          const aprendiz = findById("aprendices", m.aprendizId);
+                          const curso = findById("cursos", m.cursoId);
+                          return `
+                            <tr>
+                              <td class="cell-primary" data-label="Aprendiz"><strong>${escapeHtml(formatRelationLabel("aprendices", aprendiz))}</strong></td>
+                              <td class="cell-wide" data-label="Curso">${escapeHtml(formatRelationLabel("cursos", curso))}</td>
+                              <td class="cell-meta" data-label="Fecha">${escapeHtml(m.fechaMatricula)}</td>
+                              <td class="cell-status" data-label="Estado">${renderStatusBadge(m.estado)}</td>
+                            </tr>
+                          `;
+                        })
+                        .join("")
+                }
+              </tbody>
+            </table>
+          </div>
         </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Matrícula</th>
-                <th>Nota</th>
-                <th>Observación</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${
-                recentCalificaciones.length === 0
-                  ? '<tr><td colspan="3" class="empty-state">Sin calificaciones registradas</td></tr>'
-                  : recentCalificaciones
-                      .map((c) => {
-                        const mat = findById("matriculas", c.matriculaId);
-                        return `
-                          <tr>
-                            <td>${escapeHtml(formatRelationLabel("matriculas", mat))}</td>
-                            <td>${renderGradeBadge(c.nota)}</td>
-                            <td>${escapeHtml(c.observacion)}</td>
-                          </tr>
-                        `;
-                      })
-                      .join("")
-              }
-            </tbody>
-          </table>
+
+        <div class="card recent-panel${activeTab === "calificaciones" ? " is-active" : ""}" data-recent-panel="calificaciones">
+          <div class="card-header">
+            <h3>Últimas calificaciones</h3>
+            <button class="btn btn-secondary btn-sm" data-jump="calificaciones">Ver todas</button>
+          </div>
+          <div class="table-wrap">
+            <table class="responsive-table recent-table">
+              <thead>
+                <tr>
+                  <th>Matrícula</th>
+                  <th>Nota</th>
+                  <th>Observación</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${
+                  recentCalificaciones.length === 0
+                    ? '<tr><td colspan="3" class="empty-state">Sin calificaciones registradas</td></tr>'
+                    : recentCalificaciones
+                        .map((c) => {
+                          const mat = findById("matriculas", c.matriculaId);
+                          return `
+                            <tr>
+                              <td class="cell-primary" data-label="Matrícula"><strong>${escapeHtml(formatRelationLabel("matriculas", mat))}</strong></td>
+                              <td class="cell-status" data-label="Nota">${renderGradeBadge(c.nota)}</td>
+                              <td class="cell-wide" data-label="Observación">${escapeHtml(c.observacion)}</td>
+                            </tr>
+                          `;
+                        })
+                        .join("")
+                }
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </div>
   `;
 
   els.content.querySelectorAll("[data-jump]").forEach((el) => {
-    el.addEventListener("click", () => switchView(el.dataset.jump));
+    el.addEventListener("click", () => switchView(el.dataset.jump, { scrollTop: true }));
   });
   els.content.querySelectorAll("[data-quick-new]").forEach((el) => {
     el.addEventListener("click", () => openRecordModal(el.dataset.quickNew));
+  });
+  els.content.querySelectorAll("[data-recent-tab]").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      state.dashboardTab = tab.dataset.recentTab;
+      els.content.querySelectorAll("[data-recent-tab]").forEach((btn) => {
+        const active = btn.dataset.recentTab === state.dashboardTab;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-selected", String(active));
+      });
+      els.content.querySelectorAll("[data-recent-panel]").forEach((panel) => {
+        panel.classList.toggle("is-active", panel.dataset.recentPanel === state.dashboardTab);
+      });
+    });
   });
 }
 
@@ -500,118 +546,166 @@ function getRowDisplayCells(collection, row) {
   switch (collection) {
     case "programas":
       return [
-        `<code>${escapeHtml(row.id)}</code>`,
-        `<strong>${escapeHtml(row.nombre)}</strong>`,
-        `<code>${escapeHtml(row.codigo)}</code>`,
-        escapeHtml(row.nivel),
-        `${escapeHtml(row.duracion)} meses`,
-        renderStatusBadge(row.estado),
+        { role: "cell-primary", html: `<strong>${escapeHtml(row.nombre)}</strong>` },
+        { role: "cell-meta", html: `<span class="tag-pill">${escapeHtml(row.codigo)}</span>` },
+        { role: "cell-meta", html: escapeHtml(row.nivel) },
+        { role: "cell-meta", html: `${escapeHtml(row.duracion)} meses` },
+        { role: "cell-status", html: renderStatusBadge(row.estado) },
       ];
-    case "aprendices":
+    case "aprendices": {
+      const docPrefix = row.tipoDocumento
+        ? `<span class="doc-type">${escapeHtml(row.tipoDocumento)}</span> `
+        : "";
+      const ubicacion = row.departamento ? `${row.ciudad}, ${row.departamento}` : row.ciudad;
       return [
-        `<code>${escapeHtml(row.id)}</code>`,
-        escapeHtml(row.documento),
-        `<strong>${escapeHtml(`${row.nombres ?? ""} ${row.apellidos ?? ""}`.trim())}</strong>`,
-        escapeHtml(row.correo),
-        escapeHtml(row.telefono),
-        escapeHtml(row.ciudad),
-        renderStatusBadge(row.estado),
+        { role: "cell-meta", html: `<span class="doc-cell">${docPrefix}<span>${escapeHtml(row.documento)}</span></span>` },
+        { role: "cell-primary", html: `<strong>${escapeHtml(`${row.nombres ?? ""} ${row.apellidos ?? ""}`.trim())}</strong>` },
+        { role: "cell-wide", html: escapeHtml(row.correo) },
+        { role: "cell-meta", html: escapeHtml(row.telefono) },
+        { role: "cell-meta", html: escapeHtml(ubicacion) },
+        { role: "cell-status", html: renderStatusBadge(row.estado) },
       ];
-    case "instructores":
+    }
+    case "instructores": {
+      const docPrefix = row.tipoDocumento
+        ? `<span class="doc-type">${escapeHtml(row.tipoDocumento)}</span> `
+        : "";
       return [
-        `<code>${escapeHtml(row.id)}</code>`,
-        escapeHtml(row.documento),
-        `<strong>${escapeHtml(`${row.nombres ?? ""} ${row.apellidos ?? ""}`.trim())}</strong>`,
-        escapeHtml(row.correo),
-        escapeHtml(row.especialidad),
-        renderStatusBadge(row.estado),
+        { role: "cell-meta", html: `<span class="doc-cell">${docPrefix}<span>${escapeHtml(row.documento)}</span></span>` },
+        { role: "cell-primary", html: `<strong>${escapeHtml(`${row.nombres ?? ""} ${row.apellidos ?? ""}`.trim())}</strong>` },
+        { role: "cell-wide", html: escapeHtml(row.correo) },
+        { role: "cell-wide", html: escapeHtml(row.especialidad) },
+        { role: "cell-status", html: renderStatusBadge(row.estado) },
       ];
+    }
     case "cursos": {
       const inst = findById("instructores", row.instructorId);
       return [
-        `<code>${escapeHtml(row.id)}</code>`,
-        `<strong>${escapeHtml(row.nombre)}</strong>`,
-        `${escapeHtml(row.horas)} h`,
-        escapeHtml(formatRelationLabel("instructores", inst)),
-        renderStatusBadge(row.estado),
+        { role: "cell-primary", html: `<strong>${escapeHtml(row.nombre)}</strong>` },
+        { role: "cell-meta", html: `${escapeHtml(row.horas)} horas` },
+        { role: "cell-meta", html: escapeHtml(formatRelationLabel("instructores", inst)) },
+        { role: "cell-status", html: renderStatusBadge(row.estado) },
       ];
     }
     case "matriculas": {
       const ap = findById("aprendices", row.aprendizId);
       const cu = findById("cursos", row.cursoId);
       return [
-        `<code>${escapeHtml(row.id)}</code>`,
-        `<strong>${escapeHtml(formatRelationLabel("aprendices", ap))}</strong>`,
-        escapeHtml(formatRelationLabel("cursos", cu)),
-        escapeHtml(row.fechaMatricula),
-        renderStatusBadge(row.estado),
+        { role: "cell-primary", html: `<strong>${escapeHtml(formatRelationLabel("aprendices", ap))}</strong>` },
+        { role: "cell-wide", html: escapeHtml(formatRelationLabel("cursos", cu)) },
+        { role: "cell-meta", html: escapeHtml(row.fechaMatricula) },
+        { role: "cell-status", html: renderStatusBadge(row.estado) },
       ];
     }
     case "calificaciones": {
       const mat = findById("matriculas", row.matriculaId);
       return [
-        `<code>${escapeHtml(row.id)}</code>`,
-        escapeHtml(formatRelationLabel("matriculas", mat)),
-        renderGradeBadge(row.nota),
-        escapeHtml(row.observacion),
-        escapeHtml(row.fecha),
+        { role: "cell-primary", html: `<strong>${escapeHtml(formatRelationLabel("matriculas", mat))}</strong>` },
+        { role: "cell-status", html: renderGradeBadge(row.nota) },
+        { role: "cell-wide", html: escapeHtml(row.observacion) },
+        { role: "cell-meta", html: escapeHtml(row.fecha) },
       ];
     }
     default:
-      return [`<code>${escapeHtml(row.id)}</code>`, escapeHtml(JSON.stringify(row))];
+      return [{ role: "cell-wide", html: escapeHtml(String(row.nombre ?? "")) }];
   }
 }
 
 function getTableHeaders(collection) {
   switch (collection) {
     case "programas":
-      return ["ID", "Nombre", "Código", "Nivel", "Duración", "Estado"];
+      return ["Nombre", "Código", "Nivel", "Duración", "Estado"];
     case "aprendices":
-      return ["ID", "Documento", "Nombre completo", "Correo", "Teléfono", "Ciudad", "Estado"];
+      return ["Documento", "Nombre completo", "Correo", "Teléfono", "Municipio", "Estado"];
     case "instructores":
-      return ["ID", "Documento", "Nombre completo", "Correo", "Especialidad", "Estado"];
+      return ["Documento", "Nombre completo", "Correo", "Especialidad", "Estado"];
     case "cursos":
-      return ["ID", "Curso", "Intensidad horaria", "Instructor", "Estado"];
+      return ["Curso", "Intensidad horaria", "Instructor", "Estado"];
     case "matriculas":
-      return ["ID", "Aprendiz", "Curso", "Fecha", "Estado"];
+      return ["Aprendiz", "Curso", "Fecha", "Estado"];
     case "calificaciones":
-      return ["ID", "Matrícula", "Nota", "Observación", "Fecha"];
+      return ["Matrícula", "Nota", "Observación", "Fecha"];
     default:
-      return ["ID", "Datos"];
+      return ["Información"];
   }
 }
 
+function getSearchableText(collection, row) {
+  const parts = Object.entries(row)
+    .filter(([key]) => key !== "id")
+    .map(([, value]) => String(value ?? ""));
+  if (collection === "cursos") {
+    parts.push(formatRelationLabel("instructores", findById("instructores", row.instructorId)));
+  } else if (collection === "matriculas") {
+    parts.push(formatRelationLabel("aprendices", findById("aprendices", row.aprendizId)));
+    parts.push(formatRelationLabel("cursos", findById("cursos", row.cursoId)));
+  } else if (collection === "calificaciones") {
+    parts.push(formatRelationLabel("matriculas", findById("matriculas", row.matriculaId)));
+  }
+  return parts.join(" ").toLowerCase();
+}
+
 function renderCollectionView(collection) {
-  const rows = Array.isArray(state.db[collection]) ? state.db[collection] : [];
+  const activeRows = Array.isArray(state.db[collection]) ? state.db[collection] : [];
+  const deletedRows = Array.isArray(state.deletedDb[collection]) ? state.deletedDb[collection] : [];
+  const rows = state.showTrash ? deletedRows : activeRows;
   const headers = getTableHeaders(collection);
   const query = state.search.trim().toLowerCase();
 
   const filtered = rows.filter((row) => {
     const matchesStatus =
+      state.showTrash ||
       state.statusFilter === "ALL" ||
       String(row.estado) === state.statusFilter;
     if (!matchesStatus) return false;
     if (!query) return true;
-    return JSON.stringify(row).toLowerCase().includes(query);
+    return getSearchableText(collection, row).includes(query);
   });
 
-  const statusValues = Array.from(new Set(rows.map((r) => r.estado).filter((v) => v !== undefined)));
+  const statusValues = Array.from(new Set(activeRows.map((r) => r.estado).filter((v) => v !== undefined)));
+  const emptyMessage = state.showTrash
+    ? (query
+        ? "No hay registros en la papelera que coincidan."
+        : `La papelera de ${COLLECTIONS[collection].label.toLowerCase()} está vacía.`)
+    : "No hay registros que coincidan.";
 
   els.content.innerHTML = `
-    <div class="card">
+    <div class="card collection-card${state.showTrash ? " is-trash-view" : ""}">
       <div class="toolbar">
-        <div class="toolbar-group">
+        <div class="toolbar-group toolbar-mode">
+          <div class="trash-toggle" role="tablist" aria-label="Vista de registros">
+            <button
+              type="button"
+              role="tab"
+              class="trash-tab${!state.showTrash ? " active" : ""}"
+              aria-selected="${!state.showTrash}"
+              data-trash-mode="active"
+            >
+              Activos (${activeRows.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="trash-tab${state.showTrash ? " active" : ""}"
+              aria-selected="${state.showTrash}"
+              data-trash-mode="trash"
+            >
+              Papelera (${deletedRows.length})
+            </button>
+          </div>
+        </div>
+        <div class="toolbar-group toolbar-filters">
           <input
             type="search"
             class="input"
             id="table-search"
-            placeholder="Buscar en ${COLLECTIONS[collection].label.toLowerCase()}..."
+            placeholder="Buscar en ${state.showTrash ? "papelera" : COLLECTIONS[collection].label.toLowerCase()}..."
             value="${escapeHtml(state.search)}"
           />
           ${
-            statusValues.length > 0
+            !state.showTrash && statusValues.length > 0
               ? `
-              <select class="select" id="table-status-filter">
+              <select class="select" id="table-status-filter" aria-label="Filtrar por estado">
                 <option value="ALL">Todos los estados</option>
                 ${statusValues
                   .map(
@@ -626,19 +720,13 @@ function renderCollectionView(collection) {
               : ""
           }
         </div>
-        <div class="toolbar-group">
-          <span class="muted-small">${filtered.length} de ${rows.length} registros</span>
-          <button class="btn btn-secondary btn-sm" id="btn-endpoint-json">
-            Ver GET /${collection}
-          </button>
-          ${collection === "aprendices"
-            ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-test-not-found">Probar error 404</button>'
-            : ""}
+        <div class="toolbar-group toolbar-meta">
+          <span class="record-counter">${filtered.length} de ${rows.length} ${rows.length === 1 ? "registro" : "registros"}</span>
         </div>
       </div>
 
       <div class="table-wrap">
-        <table>
+        <table class="responsive-table">
           <thead>
             <tr>
               ${headers.map((h) => `<th>${h}</th>`).join("")}
@@ -648,21 +736,33 @@ function renderCollectionView(collection) {
           <tbody>
             ${
               filtered.length === 0
-                ? `<tr><td colspan="${headers.length + 1}" class="empty-state">No hay registros que coincidan.</td></tr>`
+                ? `<tr><td colspan="${headers.length + 1}" class="empty-state">${emptyMessage}</td></tr>`
                 : filtered
                     .map(
                       (row) => `
-                        <tr>
-                          ${getRowDisplayCells(collection, row).map((cell) => `<td>${cell}</td>`).join("")}
-                          <td>
-                            <div class="row-actions">
-                              <button class="btn btn-secondary btn-sm" data-json-id="${escapeHtml(row.id)}">JSON</button>
-                              <button class="btn btn-secondary btn-sm" data-edit-id="${escapeHtml(row.id)}">Editar</button>
-                              ${collection === "aprendices"
-                                ? `<button type="button" class="btn btn-secondary btn-sm" data-toggle-status-id="${escapeHtml(row.id)}">${row.estado === "Activo" ? "Desactivar" : "Activar"}</button>`
-                                : ""}
-                              <button class="btn btn-danger btn-sm" data-delete-id="${escapeHtml(row.id)}">Eliminar</button>
-                            </div>
+                        <tr class="${state.showTrash ? "row-deleted" : ""}">
+                          ${getRowDisplayCells(collection, row)
+                            .map((cell, idx) => `<td class="${cell.role}" data-label="${escapeHtml(headers[idx] ?? "")}">${cell.html}</td>`)
+                            .join("")}
+                          <td class="cell-actions" data-label="Acciones">
+                            ${
+                              state.showTrash
+                                ? `
+                                  <div class="trash-row-actions">
+                                    <span class="deleted-meta">Eliminado ${escapeHtml(formatDeletedAt(row.deletedAt))}</span>
+                                    <button type="button" class="btn btn-primary btn-sm" data-restore-id="${escapeHtml(row.id)}">Restaurar</button>
+                                  </div>
+                                `
+                                : `
+                                  <div class="row-actions">
+                                    <button class="btn btn-secondary btn-sm" data-edit-id="${escapeHtml(row.id)}">Editar</button>
+                                    ${collection === "aprendices"
+                                      ? `<button type="button" class="btn btn-soft btn-sm" data-toggle-status-id="${escapeHtml(row.id)}">${row.estado === "Activo" ? "Desactivar" : "Activar"}</button>`
+                                      : ""}
+                                    <button class="btn btn-danger-soft btn-sm" data-delete-id="${escapeHtml(row.id)}">Eliminar</button>
+                                  </div>
+                                `
+                            }
                           </td>
                         </tr>
                       `
@@ -674,6 +774,17 @@ function renderCollectionView(collection) {
       </div>
     </div>
   `;
+
+  els.content.querySelectorAll("[data-trash-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const nextTrash = btn.dataset.trashMode === "trash";
+      if (state.showTrash === nextTrash) return;
+      state.showTrash = nextTrash;
+      state.search = "";
+      state.statusFilter = "ALL";
+      renderCollectionView(collection);
+    });
+  });
 
   const searchInput = document.getElementById("table-search");
   searchInput.addEventListener("input", (e) => {
@@ -692,28 +803,9 @@ function renderCollectionView(collection) {
     });
   }
 
-  document.getElementById("btn-endpoint-json").addEventListener("click", async () => {
-    try {
-      const liveData = await apiRequest(`/${collection}`, {
-        detail: `Consulta /${collection}`,
-        success: "Consulta completada.",
-      });
-      openJsonPreview(`GET /${collection}`, liveData);
-    } catch (err) {
-      showRequestError(err, "No se pudo consultar la colección");
-    }
-  });
-
-  els.content.querySelectorAll("[data-json-id]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const row = findById(collection, btn.dataset.jsonId);
-      if (row) openJsonPreview(`/${collection}/${row.id}`, row);
-    });
-  });
-
   els.content.querySelectorAll("[data-edit-id]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const row = findById(collection, btn.dataset.editId);
+      const row = findById(collection, btn.dataset.editId, false);
       if (row) openRecordModal(collection, row);
     });
   });
@@ -722,7 +814,17 @@ function renderCollectionView(collection) {
     btn.addEventListener("click", () => deleteRecord(collection, btn.dataset.deleteId));
   });
 
-  document.getElementById("btn-test-not-found")?.addEventListener("click", testNotFound);
+  els.content.querySelectorAll("[data-restore-id]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      try {
+        await restoreRecord(collection, btn.dataset.restoreId);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  });
+
   els.content.querySelectorAll("[data-toggle-status-id]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       btn.disabled = true;
@@ -735,33 +837,14 @@ function renderCollectionView(collection) {
   });
 }
 
-async function testNotFound() {
-  let testingMissingRecord = false;
-  try {
-    const students = await apiRequest("/aprendices");
-    let missingId = "prueba-404";
-    while (students.some((row) => String(row.id) === missingId)) missingId += "-";
-    testingMissingRecord = true;
-    await apiRequest(`/aprendices/${missingId}`, { detail: "Prueba de recurso inexistente" });
-    showToast("La prueba no recibió el 404 esperado.", true);
-  } catch (error) {
-    if (testingMissingRecord && error.status === 404) {
-      showHttpResult(404, "El aprendiz de la prueba no existe. Puedes seguir usando la página.", true);
-      return;
-    }
-    showRequestError(error, "No se pudo completar la prueba");
-  }
-}
-
 async function toggleStudentStatus(id) {
-  const student = findById("aprendices", id);
+  const student = findById("aprendices", id, false);
   if (!student) return;
   const estado = student.estado === "Activo" ? "Inactivo" : "Activo";
   try {
     await apiRequest(`/aprendices/${encodeURIComponent(id)}`, {
       method: "PATCH",
       body: { estado },
-      detail: "Cambio de estado",
       success: `Estado actualizado a ${estado}.`,
     });
     await syncAllData(true);
@@ -771,18 +854,44 @@ async function toggleStudentStatus(id) {
 }
 
 async function deleteRecord(collection, id) {
-  if (!confirm(`¿Eliminar el registro #${id} de ${COLLECTIONS[collection].label}?`)) {
+  const row = findById(collection, id, false);
+  const label = getRecordDisplayName(collection, row);
+  if (!confirm(`¿Eliminar temporalmente a ${label} de ${COLLECTIONS[collection].label}? Al recargar la página volverá a aparecer.`)) {
+    return;
+  }
+  state.sessionDeleted[collection].set(String(id), new Date().toISOString());
+  applyCollectionData(collection, state.allDb[collection]);
+  updateNavCounts();
+  render();
+  showToast("Registro ocultado. Al recargar la página volverá a aparecer.", false, {
+    label: "Deshacer",
+    onClick: () => restoreRecord(collection, id),
+  });
+}
+
+async function restoreRecord(collection, id) {
+  const key = String(id);
+  if (state.sessionDeleted[collection]?.has(key)) {
+    state.sessionDeleted[collection].delete(key);
+    const cleaned = state.allDb[collection].map((row) => {
+      if (String(row.id) !== key) return row;
+      const { deletedAt: _removed, ...restored } = row;
+      return restored;
+    });
+    applyCollectionData(collection, cleaned);
+    updateNavCounts();
+    render();
+    showToast("Registro restaurado.");
     return;
   }
   try {
-    await apiRequest(`/${collection}/${encodeURIComponent(id)}`, {
-      method: "DELETE",
-      detail: `Eliminado #${id}`,
-      success: "Registro eliminado.",
+    await apiRequest(`/${collection}/${encodeURIComponent(id)}/restore`, {
+      method: "POST",
+      success: "Registro restaurado correctamente.",
     });
     await syncAllData(true);
   } catch (err) {
-    showRequestError(err, "No se pudo eliminar el registro");
+    showRequestError(err, "No se pudo restaurar el registro");
   }
 }
 
@@ -800,11 +909,11 @@ function openRecordModal(collection, existing = null) {
   const cfg = COLLECTIONS[collection];
   state.editing = { collection, id: existing?.id ?? null };
   els.modalTitle.textContent = existing
-    ? `Editar ${cfg.singular} #${existing.id}`
+    ? `Editar ${cfg.singular}`
     : `Nuevo ${cfg.singular}`;
   els.modalSubtitle.textContent = existing
-    ? `PUT /${collection}/${existing.id}`
-    : `POST /${collection}`;
+    ? "Actualiza la información del registro"
+    : "Completa los datos para registrar";
 
   const fieldsHtml = cfg.fields
     .map((f) => {
@@ -835,17 +944,52 @@ function openRecordModal(collection, existing = null) {
         return `
           <div class="field${fullClass}">
             <label for="f-${f.key}">${f.label}</label>
-            <select class="select" id="f-${f.key}" name="${f.key}" ${requiredAttr}>
+            <select class="select" id="f-${f.key}" name="${f.key}" ${requiredAttr} ${hintAttr}>
               <option value="">Selecciona una opción</option>
               ${f.options
                 .map(
                   (opt) =>
                     `<option value="${escapeHtml(opt)}" ${
                       String(val) === String(opt) ? "selected" : ""
-                    }>${escapeHtml(opt)}</option>`
+                    }>${escapeHtml(f.optionLabels?.[opt] ?? opt)}</option>`
                 )
                 .join("")}
             </select>
+            ${hintHtml}
+            ${errorHtml}
+          </div>
+        `;
+      }
+
+      if (f.type === "municipality") {
+        const depVal = existing ? existing[f.dependsOn] ?? "" : "";
+        const municipios = getMunicipiosByDepartamento(depVal);
+        const placeholder = municipios.length === 0
+          ? "Primero selecciona un departamento"
+          : "Selecciona un municipio";
+        return `
+          <div class="field${fullClass}">
+            <label for="f-${f.key}">${f.label}</label>
+            <select
+              class="select"
+              id="f-${f.key}"
+              name="${f.key}"
+              data-depends-on="${escapeHtml(f.dependsOn)}"
+              ${municipios.length === 0 ? "disabled" : ""}
+              ${requiredAttr}
+              ${hintAttr}
+            >
+              <option value="">${placeholder}</option>
+              ${municipios
+                .map(
+                  (mun) =>
+                    `<option value="${escapeHtml(mun)}" ${
+                      String(val) === String(mun) ? "selected" : ""
+                    }>${escapeHtml(mun)}</option>`
+                )
+                .join("")}
+            </select>
+            ${hintHtml}
             ${errorHtml}
           </div>
         `;
@@ -885,6 +1029,14 @@ function openRecordModal(collection, existing = null) {
         `;
       }
 
+      const dateMax = f.type === "date" && f.minAge !== undefined
+        ? (() => {
+            const limit = new Date();
+            limit.setFullYear(limit.getFullYear() - f.minAge);
+            return `${limit.getFullYear()}-${String(limit.getMonth() + 1).padStart(2, "0")}-${String(limit.getDate()).padStart(2, "0")}`;
+          })()
+        : f.max;
+
       return `
         <div class="field${fullClass}">
           <label for="f-${f.key}">${f.label}</label>
@@ -896,7 +1048,7 @@ function openRecordModal(collection, existing = null) {
             ${f.digitsOnly ? 'inputmode="numeric" pattern="[0-9]+"' : ""}
             value="${escapeHtml(val)}"
             ${f.min !== undefined ? `min="${f.min}"` : ""}
-            ${f.max !== undefined ? `max="${f.max}"` : ""}
+            ${dateMax !== undefined ? `max="${dateMax}"` : ""}
             ${f.step !== undefined ? `step="${f.step}"` : ""}
             ${f.placeholder ? `placeholder="${escapeHtml(f.placeholder)}"` : ""}
             ${requiredAttr}
@@ -910,21 +1062,55 @@ function openRecordModal(collection, existing = null) {
     .join("");
 
   els.modalForm.innerHTML = `
-    <p class="form-validation-summary" id="form-validation-summary" role="alert"></p>
-    <div class="form-grid">${fieldsHtml}</div>
+    <div class="modal-scroll-area">
+      <p class="form-validation-summary" id="form-validation-summary" role="alert"></p>
+      <div class="form-grid">${fieldsHtml}</div>
+    </div>
     <div class="modal-actions">
       <button type="button" class="btn btn-secondary" id="modal-cancel">Cancelar</button>
-      <button type="submit" class="btn btn-primary">${existing ? "Guardar cambios" : "Enviar al servidor"}</button>
+      <button type="submit" class="btn btn-primary">${existing ? "Guardar cambios" : "Guardar"}</button>
     </div>
   `;
 
   document.getElementById("modal-cancel").addEventListener("click", closeRecordModal);
   els.modal.classList.remove("hidden");
+  document.body.classList.add("modal-open");
 }
 
 function closeRecordModal() {
   els.modal.classList.add("hidden");
+  document.body.classList.remove("modal-open");
   state.editing = null;
+}
+
+function syncMunicipalityControl(depControl) {
+  const munControl = els.modalForm.querySelector(`select[data-depends-on="${depControl.name}"]`);
+  if (!munControl) return;
+  const municipios = getMunicipiosByDepartamento(depControl.value);
+  const previous = munControl.value;
+  if (municipios.length === 0) {
+    munControl.innerHTML = '<option value="">Primero selecciona un departamento</option>';
+    munControl.value = "";
+    munControl.disabled = true;
+  } else {
+    munControl.innerHTML = [
+      '<option value="">Selecciona un municipio</option>',
+      ...municipios.map((mun) => `<option value="${escapeHtml(mun)}">${escapeHtml(mun)}</option>`),
+    ].join("");
+    munControl.disabled = false;
+    if (municipios.includes(previous)) {
+      munControl.value = previous;
+    } else if (municipios.length === 1) {
+      munControl.value = municipios[0];
+    } else {
+      munControl.value = "";
+    }
+  }
+  if (munControl.getAttribute("aria-invalid") === "true") {
+    const field = COLLECTIONS[state.editing.collection].fields.find((item) => item.key === munControl.name);
+    setFormFieldError(munControl, getFormFieldError(field, munControl, readRecordValue(field, munControl)));
+    updateFormValidationSummary();
+  }
 }
 
 function readRecordValue(field, control) {
@@ -986,14 +1172,57 @@ els.modalForm.addEventListener("paste", (e) => {
   }
 });
 
+function revalidateStudentDocumentType() {
+  if (!state.editing || state.editing.collection !== "aprendices") return;
+  const docTypeCtrl = els.modalForm.elements.namedItem("tipoDocumento");
+  const birthCtrl = els.modalForm.elements.namedItem("fechaNacimiento");
+  if (!docTypeCtrl || !birthCtrl) return;
+  const docTypeField = COLLECTIONS.aprendices.fields.find((item) => item.key === "tipoDocumento");
+  const birthField = COLLECTIONS.aprendices.fields.find((item) => item.key === "fechaNacimiento");
+  const docTypeVal = readRecordValue(docTypeField, docTypeCtrl);
+  const birthVal = readRecordValue(birthField, birthCtrl);
+  const baseErr = getFormFieldError(docTypeField, docTypeCtrl, docTypeVal);
+  const crossIssue = !baseErr && !getFormFieldError(birthField, birthCtrl, birthVal)
+    ? validateRecordCrossFields("aprendices", { tipoDocumento: docTypeVal, fechaNacimiento: birthVal })
+    : null;
+  setFormFieldError(docTypeCtrl, baseErr || crossIssue?.error || "");
+  updateFormValidationSummary();
+}
+
 els.modalForm.addEventListener("input", (e) => {
   const control = e.target;
-  if (!state.editing || flagNumericLetters(control, control.value) ||
-      control.getAttribute("aria-invalid") !== "true") return;
+  if (!state.editing || flagNumericLetters(control, control.value)) return;
+  if (state.editing.collection === "aprendices" && (control.name === "tipoDocumento" || control.name === "fechaNacimiento")) {
+    const field = COLLECTIONS.aprendices.fields.find((item) => item.key === control.name);
+    if (control.getAttribute("aria-invalid") === "true") {
+      setFormFieldError(control, getFormFieldError(field, control, readRecordValue(field, control)));
+    }
+    revalidateStudentDocumentType();
+    return;
+  }
+  if (control.getAttribute("aria-invalid") !== "true") return;
   const field = COLLECTIONS[state.editing.collection].fields.find((item) => item.key === control.name);
   const value = readRecordValue(field, control);
   setFormFieldError(control, getFormFieldError(field, control, value));
   updateFormValidationSummary();
+});
+
+els.modalForm.addEventListener("change", (e) => {
+  const control = e.target;
+  if (!state.editing) return;
+  if (control.name === "departamento") {
+    syncMunicipalityControl(control);
+  }
+  if (control.getAttribute("aria-invalid") === "true" || control.name === "fechaNacimiento") {
+    const field = COLLECTIONS[state.editing.collection].fields.find((item) => item.key === control.name);
+    if (field) {
+      setFormFieldError(control, getFormFieldError(field, control, readRecordValue(field, control)));
+      updateFormValidationSummary();
+    }
+  }
+  if (state.editing.collection === "aprendices" && (control.name === "tipoDocumento" || control.name === "fechaNacimiento")) {
+    revalidateStudentDocumentType();
+  }
 });
 
 els.modalForm.addEventListener("submit", async (e) => {
@@ -1014,6 +1243,16 @@ els.modalForm.addEventListener("submit", async (e) => {
     setFormFieldError(control, error);
     if (error) firstInvalid ??= control;
   }
+  if (!firstInvalid) {
+    const crossIssue = validateRecordCrossFields(collection, payload);
+    if (crossIssue) {
+      const control = els.modalForm.elements.namedItem(crossIssue.field);
+      if (control) {
+        setFormFieldError(control, crossIssue.error);
+        firstInvalid = control;
+      }
+    }
+  }
   updateFormValidationSummary();
   if (firstInvalid) {
     firstInvalid.focus();
@@ -1023,7 +1262,7 @@ els.modalForm.addEventListener("submit", async (e) => {
   submit.disabled = true;
   try {
     if (collection === "aprendices") {
-      const students = await apiRequest("/aprendices", { detail: "Validación de documento" });
+      const students = await apiRequest("/aprendices");
       if (state.editing !== editing) return;
       if (hasDuplicateDocument(students, payload.documento, id)) {
         const control = els.modalForm.elements.namedItem("documento");
@@ -1037,15 +1276,13 @@ els.modalForm.addEventListener("submit", async (e) => {
       await apiRequest(`/${collection}/${encodeURIComponent(id)}`, {
         method: "PUT",
         body: payload,
-        detail: `Actualizado #${id}`,
-        success: `${cfg.singular} actualizado en db.json.`,
+        success: `${cfg.singular} actualizado correctamente.`,
       });
     } else {
       await apiRequest(`/${collection}`, {
         method: "POST",
         body: payload,
-        detail: `Creado en /${collection}`,
-        success: `${cfg.singular} guardado en db.json.`,
+        success: `${cfg.singular} registrado correctamente.`,
       });
     }
     if (state.editing === editing) closeRecordModal();
@@ -1065,296 +1302,6 @@ els.modalForm.addEventListener("submit", async (e) => {
   }
 });
 
-function openJsonPreview(title, data) {
-  els.previewTitle.textContent = title;
-  els.previewCode.textContent = JSON.stringify(data, null, 2);
-  els.previewModal.classList.remove("hidden");
-}
-
-function closeJsonPreview() {
-  els.previewModal.classList.add("hidden");
-}
-
-async function fetchJsonViewData() {
-  const path =
-    state.jsonSource === "ALL"
-      ? "/api/json"
-      : `/${state.jsonSource}${state.jsonQuery ? `?${state.jsonQuery.replace(/^\?/, "")}` : ""}`;
-  return apiRequest(path, { detail: "Lectura JSON" });
-}
-
-function renderJsonCenter() {
-  const selectedData =
-    state.jsonSource === "ALL" ? state.db : state.db[state.jsonSource] ?? [];
-
-  els.content.innerHTML = `
-    <div class="grid-2">
-      <div class="card">
-        <div class="card-header">
-          <h3>Recibir datos del JSON</h3>
-          <div class="toolbar-group">
-            <button class="btn btn-secondary btn-sm" id="btn-copy-live-json">Copiar</button>
-            <button class="btn btn-secondary btn-sm" id="btn-download-live-json">Descargar</button>
-          </div>
-        </div>
-        <div class="card-body" style="display:flex;flex-direction:column;gap:12px;">
-          <div class="toolbar-group">
-            <select class="select" id="json-source-select">
-              <option value="ALL" ${state.jsonSource === "ALL" ? "selected" : ""}>Base completa (/api/json)</option>
-              ${Object.entries(COLLECTIONS)
-                .map(
-                  ([key, cfg]) =>
-                    `<option value="${key}" ${state.jsonSource === key ? "selected" : ""}>/${key} (${cfg.label})</option>`
-                )
-                .join("")}
-            </select>
-            <input
-              type="text"
-              class="input"
-              id="json-query-input"
-              placeholder="Filtro opcional ej: estado=Activo"
-              value="${escapeHtml(state.jsonQuery)}"
-              ${state.jsonSource === "ALL" ? "disabled" : ""}
-            />
-            <button class="btn btn-primary btn-sm" id="btn-fetch-endpoint">Consultar</button>
-          </div>
-          <pre class="code-box" id="live-json-box">${escapeHtml(
-            JSON.stringify(selectedData, null, 2)
-          )}</pre>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-header">
-          <h3>Alimentar el servidor con JSON</h3>
-          <div class="toolbar-group">
-            <label class="btn btn-secondary btn-sm" for="json-file-input" style="cursor:pointer;">
-              Cargar .json
-            </label>
-            <input type="file" id="json-file-input" accept=".json,application/json" style="display:none;" />
-          </div>
-        </div>
-        <div class="card-body" style="display:flex;flex-direction:column;gap:12px;">
-          <div class="toolbar-group">
-            <select class="select" id="json-feed-target">
-              <option value="AUTO" ${state.jsonFeedTarget === "AUTO" ? "selected" : ""}>
-                Objeto raíz completo (ej: {"aprendices":[...]})
-              </option>
-              ${Object.entries(COLLECTIONS)
-                .map(
-                  ([key, cfg]) =>
-                    `<option value="${key}" ${
-                      state.jsonFeedTarget === key ? "selected" : ""
-                    }>Alimentar colección: ${cfg.label}</option>`
-                )
-                .join("")}
-            </select>
-            <button class="btn btn-secondary btn-sm" id="btn-load-current-db">Cargar DB actual</button>
-            <button class="btn btn-secondary btn-sm" id="btn-format-json">Formatear</button>
-          </div>
-
-          <div class="quick-actions">
-            ${Object.keys(JSON_TEMPLATES)
-              .map(
-                (key) =>
-                  `<button class="btn btn-secondary btn-sm" data-template="${key}">Plantilla ${key}</button>`
-              )
-              .join("")}
-          </div>
-
-          <textarea class="json-editor" id="json-feed-editor" spellcheck="false">${escapeHtml(
-            state.jsonDraft
-          )}</textarea>
-
-          <div class="toolbar-group" style="justify-content:space-between;">
-            <button class="btn btn-primary" id="btn-merge-json">
-              Alimentar / Fusionar (POST /api/json/merge)
-            </button>
-            <button class="btn btn-danger" id="btn-replace-json">
-              Reemplazar todo (PUT /api/json)
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-header">
-        <h3>Bitácora de intercambio JSON con el servidor</h3>
-        <span class="muted-small">Últimas peticiones HTTP</span>
-      </div>
-      <div class="card-body">
-        <div class="log-list">
-          ${
-            state.logs.length === 0
-              ? '<p class="muted-small">Aún no hay peticiones registradas.</p>'
-              : state.logs
-                  .map(
-                    (item) => `
-                      <div class="log-row">
-                        <div>
-                          <span class="badge ${item.status < 400 ? "badge-success" : "badge-danger"}">${escapeHtml(
-                            item.method
-                          )} ${item.status}</span>
-                          <code>${escapeHtml(item.path)}</code>
-                          <span class="muted-small">${escapeHtml(item.detail)}</span>
-                        </div>
-                        <span class="muted-small">${escapeHtml(item.time)}</span>
-                      </div>
-                    `
-                  )
-                  .join("")
-          }
-        </div>
-      </div>
-    </div>
-  `;
-
-  const sourceSelect = document.getElementById("json-source-select");
-  const queryInput = document.getElementById("json-query-input");
-  const liveBox = document.getElementById("live-json-box");
-  const editor = document.getElementById("json-feed-editor");
-  const targetSelect = document.getElementById("json-feed-target");
-
-  sourceSelect.addEventListener("change", async (e) => {
-    state.jsonSource = e.target.value;
-    queryInput.disabled = state.jsonSource === "ALL";
-    if (state.jsonSource === "ALL") state.jsonQuery = "";
-    try {
-      const data = await fetchJsonViewData();
-      liveBox.textContent = JSON.stringify(data, null, 2);
-    } catch (err) {
-      showToast(err.message, true);
-    }
-  });
-
-  queryInput.addEventListener("input", (e) => {
-    state.jsonQuery = e.target.value;
-  });
-
-  document.getElementById("btn-fetch-endpoint").addEventListener("click", async () => {
-    try {
-      const data = await fetchJsonViewData();
-      liveBox.textContent = JSON.stringify(data, null, 2);
-      showToast("JSON consultado desde el servidor");
-    } catch (err) {
-      showToast(err.message, true);
-    }
-  });
-
-  document.getElementById("btn-copy-live-json").addEventListener("click", async () => {
-    await navigator.clipboard.writeText(liveBox.textContent);
-    showToast("JSON copiado al portapapeles");
-  });
-
-  document.getElementById("btn-download-live-json").addEventListener("click", () => {
-    try {
-      downloadJsonFile(
-        JSON.parse(liveBox.textContent),
-        state.jsonSource === "ALL" ? "db.json" : `${state.jsonSource}.json`
-      );
-    } catch {
-      downloadJsonFile(state.db, "db.json");
-    }
-  });
-
-  targetSelect.addEventListener("change", (e) => {
-    state.jsonFeedTarget = e.target.value;
-  });
-
-  editor.addEventListener("input", (e) => {
-    state.jsonDraft = e.target.value;
-  });
-
-  document.querySelectorAll("[data-template]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const tpl = JSON_TEMPLATES[btn.dataset.template];
-      state.jsonDraft = JSON.stringify(tpl, null, 2);
-      state.jsonFeedTarget = "AUTO";
-      targetSelect.value = "AUTO";
-      editor.value = state.jsonDraft;
-    });
-  });
-
-  document.getElementById("btn-load-current-db").addEventListener("click", () => {
-    state.jsonDraft = JSON.stringify(state.db, null, 2);
-    state.jsonFeedTarget = "AUTO";
-    targetSelect.value = "AUTO";
-    editor.value = state.jsonDraft;
-  });
-
-  document.getElementById("btn-format-json").addEventListener("click", () => {
-    try {
-      const parsed = JSON.parse(editor.value);
-      state.jsonDraft = JSON.stringify(parsed, null, 2);
-      editor.value = state.jsonDraft;
-      showToast("JSON válido y formateado");
-    } catch (err) {
-      showToast(`JSON inválido: ${err.message}`, true);
-    }
-  });
-
-  document.getElementById("json-file-input").addEventListener("change", async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const text = await file.text();
-    state.jsonDraft = text;
-    editor.value = text;
-    showToast(`Archivo ${file.name} cargado en el editor`);
-  });
-
-  function buildFeedPayload() {
-    const parsed = JSON.parse(editor.value);
-    if (state.jsonFeedTarget !== "AUTO") {
-      if (Array.isArray(parsed)) {
-        return { [state.jsonFeedTarget]: parsed };
-      }
-      if (parsed && typeof parsed === "object" && Array.isArray(parsed[state.jsonFeedTarget])) {
-        return parsed;
-      }
-      return { [state.jsonFeedTarget]: [parsed] };
-    }
-    return parsed;
-  }
-
-  document.getElementById("btn-merge-json").addEventListener("click", async () => {
-    try {
-      const payload = buildFeedPayload();
-      const result = await apiRequest("/api/json/merge", {
-        method: "POST",
-        body: payload,
-        detail: "Alimentación JSON (merge)",
-      });
-      showToast(result.message ?? "JSON alimentado al servidor");
-      await syncAllData(true);
-    } catch (err) {
-      showToast(`No se pudo alimentar JSON: ${err.message}`, true);
-    }
-  });
-
-  document.getElementById("btn-replace-json").addEventListener("click", async () => {
-    if (
-      !confirm(
-        "¿Reemplazar todo el contenido de db.json con el JSON del editor? Esta acción sobrescribe los registros actuales."
-      )
-    ) {
-      return;
-    }
-    try {
-      const parsed = JSON.parse(editor.value);
-      const result = await apiRequest("/api/json", {
-        method: "PUT",
-        body: parsed,
-        detail: "Reemplazo total db.json",
-      });
-      showToast(result.message ?? "Base JSON reemplazada");
-      await syncAllData(true);
-    } catch (err) {
-      showToast(`Error reemplazando JSON: ${err.message}`, true);
-    }
-  });
-}
-
 const sidebarPreferenceKey = "sena.sidebarHidden";
 
 function setSidebarHidden(hidden) {
@@ -1371,8 +1318,12 @@ try {
   // El menú arranca abierto si el navegador no permite leer la preferencia.
 }
 
-// Navigation and global buttons
 els.sidebarToggle.addEventListener("click", () => {
+  if (MOBILE_MEDIA.matches) {
+    if (els.mobileSheet.classList.contains("hidden")) openMobileSheet();
+    else closeMobileSheet();
+    return;
+  }
   const hidden = !els.sidebar.hidden;
   setSidebarHidden(hidden);
   try {
@@ -1389,6 +1340,30 @@ document.querySelectorAll(".nav-item").forEach((btn) => {
   });
 });
 
+document.querySelectorAll(".bottom-nav-item[data-view]").forEach((btn) => {
+  btn.addEventListener("click", () => switchView(btn.dataset.view, { scrollTop: true }));
+});
+
+els.mobileMoreBtn.addEventListener("click", () => {
+  if (els.mobileSheet.classList.contains("hidden")) openMobileSheet();
+  else closeMobileSheet();
+});
+
+els.mobileSheetClose.addEventListener("click", closeMobileSheet);
+
+els.mobileSheet.addEventListener("click", (e) => {
+  if (e.target === els.mobileSheet) closeMobileSheet();
+});
+
+document.querySelectorAll(".sheet-tile[data-sheet-view]").forEach((tile) => {
+  tile.addEventListener("click", () => switchView(tile.dataset.sheetView, { scrollTop: true }));
+});
+
+els.mobileSyncBtn.addEventListener("click", async () => {
+  closeMobileSheet();
+  await syncAllData(false);
+});
+
 els.primaryBtn.addEventListener("click", () => {
   if (state.view === "dashboard") {
     openRecordModal("aprendices");
@@ -1397,25 +1372,18 @@ els.primaryBtn.addEventListener("click", () => {
   }
 });
 
-els.exportTopBtn.addEventListener("click", () => {
-  downloadJsonFile(state.db, "db.json");
-  showToast("Descargando copia de db.json");
-});
-
 els.syncAllBtn.addEventListener("click", () => syncAllData(false));
 els.modalClose.addEventListener("click", closeRecordModal);
-els.previewClose.addEventListener("click", closeJsonPreview);
-els.previewOk.addEventListener("click", closeJsonPreview);
-els.previewCopy.addEventListener("click", async () => {
-  await navigator.clipboard.writeText(els.previewCode.textContent);
-  showToast("JSON copiado al portapapeles");
-});
 
 els.modal.addEventListener("click", (e) => {
   if (e.target === els.modal) closeRecordModal();
 });
-els.previewModal.addEventListener("click", (e) => {
-  if (e.target === els.previewModal) closeJsonPreview();
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    if (!els.mobileSheet.classList.contains("hidden")) closeMobileSheet();
+    if (!els.modal.classList.contains("hidden")) closeRecordModal();
+  }
 });
 
 syncAllData(true);
