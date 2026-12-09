@@ -28,45 +28,53 @@
   "aprendices": [
     {
       "id": "demo26-a01",
+      "tipoDocumento": "CC",
       "documento": "0000006101",
       "nombres": "Lucía Andrea",
       "apellidos": "Ríos Cárdenas",
       "correo": "lucia.rios@example.org",
       "telefono": "+57 300 000 0101",
       "fechaNacimiento": "2005-05-18",
+      "departamento": "Huila",
       "ciudad": "Neiva",
       "estado": "Activo"
     },
     {
       "id": "demo26-a02",
+      "tipoDocumento": "CC",
       "documento": "0000006102",
       "nombres": "Mateo Andrés",
       "apellidos": "Pardo Luna",
       "correo": "mateo.pardo@example.org",
       "telefono": "3000000102",
       "fechaNacimiento": "2004-09-09",
+      "departamento": "Tolima",
       "ciudad": "Ibagué",
       "estado": "Activo"
     },
     {
       "id": "demo26-a03",
+      "tipoDocumento": "CC",
       "documento": "0000006103",
       "nombres": "Natalia",
       "apellidos": "Mora Salcedo",
       "correo": "natalia.mora@example.org",
       "telefono": "+57 300 000 0103",
       "fechaNacimiento": "2003-11-27",
+      "departamento": "Cauca",
       "ciudad": "Popayán",
       "estado": "Egresado"
     },
     {
       "id": "demo26-a04",
+      "tipoDocumento": "TI",
       "documento": "0000006104",
       "nombres": "Julián Camilo",
       "apellidos": "Vega Duarte",
       "correo": "julian.vega@example.org",
       "telefono": "3000000104",
-      "fechaNacimiento": "2006-03-12",
+      "fechaNacimiento": "2010-03-12",
+      "departamento": "Caquetá",
       "ciudad": "Florencia",
       "estado": "Inactivo"
     }
@@ -74,6 +82,7 @@
   "instructores": [
     {
       "id": "demo26-i01",
+      "tipoDocumento": "CC",
       "documento": "0000006201",
       "nombres": "Paula",
       "apellidos": "Nieto Vargas",
@@ -83,6 +92,7 @@
     },
     {
       "id": "demo26-i02",
+      "tipoDocumento": "CC",
       "documento": "0000006202",
       "nombres": "Samuel",
       "apellidos": "Rojas Medina",
@@ -92,6 +102,7 @@
     },
     {
       "id": "demo26-i03",
+      "tipoDocumento": "CC",
       "documento": "0000006203",
       "nombres": "Daniela",
       "apellidos": "Gil Acosta",

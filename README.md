@@ -1,164 +1,156 @@
 # SENA Académico
 
-Cliente de gestión académica en HTML, CSS y JavaScript. El servidor de pruebas usa `json-server` para consultar y guardar las seis colecciones en `db.json`.
+Aplicación web de gestión académica diseñada para el **Servicio Nacional de Aprendizaje (SENA)**, construida con HTML, CSS y JavaScript modular sobre un servidor Node.js (`@tinyhttp/app` + `json-server` + `lowdb`) con persistencia en `db.json`.
+
+---
+
+## Características principales
+
+- **Interfaz 100 % orientada al usuario:** diseño institucional SENA limpio, sin elementos técnicos ni referencias a código o JSON en pantalla.
+- **Totalmente responsiva (celular, tablet y computador):**
+  - **En móvil:** tarjetas modernas por registro con estado/nota destacada, **barra de navegación fija inferior** (*Inicio*, *Aprendices*, *Instructores*, *Cursos*, *Secciones*) y panel deslizable inferior para cambiar de módulo sin volver arriba.
+  - **En computador:** barra superior fija con efecto vidrio, menú lateral plegable (con preferencia guardada), resumen simétrico y tablas legibles sin desbordamiento horizontal.
+- **Resumen general compacto:** métricas clave (*Aprendices activos*, *Programas*, *Promedio de notas*), tarjetas de acceso rápido a las 6 secciones, acciones rápidas y actividad reciente (con pestañas compactas en celular).
+- **Seis módulos académicos integrados:**
+  1. **Programas:** nombre, código, nivel de formación, duración en meses y estado.
+  2. **Aprendices:** tipo de documento (`CC` / `TI`), documento único, nombres, apellidos, correo, teléfono colombiano, fecha de nacimiento (edad mínima 14 años), departamento y municipio de Colombia, y estado con cambio rápido (`Activar` / `Desactivar`).
+  3. **Instructores:** tipo de documento (`CC` / `TI`), documento, nombres, apellidos, correo, especialidad y estado.
+  4. **Cursos:** nombre, descripción, intensidad horaria, instructor asignado y estado.
+  5. **Matrículas:** relación aprendiz–curso, fecha de matrícula y estado.
+  6. **Calificaciones:** matrícula asociada, nota (`0.0` a `5.0`, resaltada en rojo si es menor a `3.0`), fecha y observación.
+- **División político-administrativa de Colombia:** selector encadenado **Departamento → Municipio** con los **33 departamentos** (32 + Bogotá D.C.) y **1.104 municipios** en `public/colombia-geo.js`.
+- **Soft delete y recuperación:**
+  - En la interfaz web, eliminar un registro lo mueve a la **Papelera** de la sesión con botón inmediato **Deshacer** y opción **Restaurar**, y al recargar la página los datos originales vuelven a aparecer.
+  - En el servidor REST, `DELETE /:coleccion/:id` realiza borrado lógico marcando `deletedAt` y `POST /:coleccion/:id/restore` permite restaurar registros validando duplicados y relaciones.
+- **Validaciones sincronizadas cliente/servidor y modal estable:**
+  - Encabezado y botones **Cancelar / Guardar** fijos en el modal (sin desplazamientos al mostrar errores).
+  - Bloqueo inmediato de letras en campos numéricos y verificación de coherencia entre edad y tipo de documento (14–17 años: `TI`; 18+ años: `CC`).
+
+---
 
 ## Requisitos previos
 
-Antes de descargar y ejecutar el proyecto, asegúrate de tener instalado:
-
 - **Git** (`git --version`)
-- **Node.js 22.12 o superior** (`node -v`) — incluye `npm`
+- **Node.js 22.12 o superior** (`node -v`, incluye `npm`)
 
 ---
 
-## Cómo descargar e instalar el proyecto
+## Instalación y ejecución
 
 ### Opción 1: Clonar con Git (recomendado)
 
-1. Clona el repositorio desde GitHub.
-
-   ```bash
-   git clone https://github.com/andresx08/proyecto-json.git
-   ```
-
-2. Entra a la carpeta del proyecto.
-
-   ```bash
-   cd proyecto-json
-   ```
-
-3. Instala las dependencias con las versiones del archivo de bloqueo.
-
-   ```bash
-   npm ci
-   ```
-
-4. Inicia el servidor y deja abierta esa terminal para ver el método, la ruta y el código HTTP de cada solicitud.
-
-   ```bash
-   npm start
-   ```
-
-   Usa `npm run dev` si quieres recarga automática al editar el servidor. Para esta actividad ejecuta el script del proyecto, que monta `json-server` con las rutas, las validaciones y el registro de solicitudes necesarios.
-
-5. Abre el aplicativo web en tu navegador:
-
-   ```text
-   http://127.0.0.1:3000/
-   ```
-
-### Opción 2: Descargar como ZIP desde GitHub
-
-1. En la página del repositorio en GitHub, haz clic en **Code** → **Download ZIP**.
-2. Descomprime el archivo en tu computador y abre una terminal dentro de esa carpeta.
-3. Ejecuta:
-
-   ```bash
-   npm ci
-   npm start
-   ```
-
-4. Abre `http://127.0.0.1:3000/` en tu navegador.
-
----
-
-## Cómo usar el aplicativo
-
-- **Aprendices** muestra documento, nombre, ciudad y estado. **Nuevo Aprendiz** consulta primero si el documento ya está registrado. **Activar** y **Desactivar** cambian el estado de la fila con `PATCH`. **Eliminar** pide confirmación.
-- **Programas y Cursos** muestra la duración en meses y la intensidad horaria. El filtro de estado permite consultar los programas activos y los cursos disponibles.
-- **Matrículas** carga las opciones del formulario a partir de los aprendices y cursos registrados.
-- **Calificaciones** muestra las notas y las observaciones. Las notas inferiores a 3,0 se resaltan en rojo.
-- **Probar error 404**, en **Aprendices**, consulta un registro inexistente y muestra un aviso. Los mensajes de consulta, actualización y creación incluyen el estado HTTP de la respuesta.
-- **Descargar JSON** guarda una copia de los datos que están cargados en el cliente.
-
-Los formularios muestran juntos los campos obligatorios que faltan. El documento acepta de 3 a 11 dígitos, los nombres y apellidos hasta 25 caracteres por campo, la ciudad hasta 30 y el correo hasta 50. El teléfono colombiano debe tener 10 dígitos y puede incluir `+57`.
-
-## Evidencia de ejecución y persistencia
-
-Las capturas muestran operaciones realizadas desde el navegador sobre una copia de prueba de `db.json`, con el servidor en primer plano en el puerto 3000. La imagen de ejecución reúne la captura del navegador y la salida real de la consola durante la misma prueba.
-
-![Prueba 404 en el navegador y salida real de JSON Server con GET, POST, PATCH y DELETE](docs/evidencia/navegador-y-consola.png)
-
-![Fila del aprendiz de prueba con estado Inactivo y el botón Activar](docs/evidencia/aprendiz-inactivo.png)
-
-[Ver la captura completa de la prueba 404](docs/evidencia/prueba-404.png).
-
-| Acción comprobada | Respuesta y efecto en el archivo |
-| --- | --- |
-| Intentar registrar un documento existente | El formulario mostró un aviso antes de enviar el POST. El archivo conservó sus registros. |
-| Crear un aprendiz desde el formulario | `POST /aprendices` devolvió `201 Created`. El nuevo aprendiz apareció en `db.json`. |
-| Desactivar y volver a activar al aprendiz | `PATCH /aprendices/:id` devolvió `200 OK` en ambos casos. El campo `estado` pasó a `Inactivo` y luego a `Activo` en el archivo. |
-| Borrar al aprendiz | Al cancelar se conservó el registro. Al confirmar, `DELETE /aprendices/:id` devolvió `200 OK` y el registro desapareció del archivo. |
-| Crear una matrícula | `POST /matriculas` devolvió `201 Created` y se guardó la relación entre el aprendiz y el curso. |
-| Consultar una nota baja y probar un ID inexistente | La nota 2,7 apareció en rojo y se mostró la observación. La prueba recibió `404 Not Found` y la página siguió conectada. |
-
-### Cómo repetir la verificación
-
-Después de instalar las dependencias, ejecuta `npm test` desde la raíz. Las pruebas arrancan el servidor en un puerto libre con una copia temporal de `db.json`. En esa copia comprueban el alta, el cambio de estado, el borrado, los documentos duplicados, las referencias de matrícula y los errores HTTP.
-
-Para repetir la prueba desde el navegador, puedes abrir una terminal de PowerShell en el proyecto y ejecutar lo siguiente. Si el puerto 3001 está ocupado, elige otro libre.
-
-```powershell
-$copia = Join-Path ([System.IO.Path]::GetTempPath()) ("sena-qa-" + [guid]::NewGuid() + ".json")
-Copy-Item -LiteralPath db.json -Destination $copia
-$env:DB_FILE = $copia
-$env:PORT = '3001'
+```bash
+git clone https://github.com/andresx08/proyecto-json.git
+cd proyecto-json
+npm ci
 npm start
 ```
 
-Abre `http://127.0.0.1:3001/`, crea un aprendiz de prueba con un documento nuevo y busca ese documento en el archivo que la consola identifica como **Base JSON**. Desactiva al aprendiz y comprueba que `estado` pasó a `Inactivo`. Elimínalo con confirmación y verifica que dejó de aparecer en la copia. En la consola verás las respuestas de `POST`, `PATCH` y `DELETE`.
+### Opción 2: Descargar como ZIP desde GitHub
 
-### Si aparece «Sin conexión con el servidor»
+1. En GitHub haz clic en **Code → Download ZIP** y descomprime la carpeta.
+2. Abre una terminal dentro del proyecto y ejecuta:
 
-- Si la consola muestra `EADDRINUSE`, cierra la instancia anterior desde su terminal con `Ctrl+C` y vuelve a ejecutar `npm start`.
-- Si la página abre pero `/api/health` devuelve `404`, verifica que arrancaste el script del proyecto con `npm start`. Una instancia de `json-server` iniciada directamente puede servir la página sin las rutas del proyecto.
+```bash
+npm ci
+npm start
+```
+
+3. Abre en tu navegador:
+
+```text
+http://127.0.0.1:3000/
+```
+
+> Usa `npm run dev` si deseas recarga automática del servidor mientras editas archivos.
+
+---
+
+## Reglas de validación
+
+| Campo | Regla aplicada (cliente y servidor) |
+| --- | --- |
+| **Tipo de documento** | `CC` (Cédula de Ciudadanía) o `TI` (Tarjeta de Identidad). En aprendices: `TI` para 14–17 años y `CC` para 18+ años. |
+| **Documento** | Obligatorio, solo dígitos (`3` a `11`). Único entre aprendices activos. |
+| **Nombres y apellidos** | Obligatorios, sin números, en una sola línea, máximo `25` caracteres por campo. |
+| **Correo electrónico** | Formato válido, máximo `50` caracteres. |
+| **Teléfono** | Teléfono colombiano de `10` dígitos (`+57` opcional). |
+| **Fecha de nacimiento** | Válida, no futura y **edad mínima de 14 años** para aprendices. |
+| **Departamento y Municipio** | Departamento válido de Colombia y municipio perteneciente al departamento seleccionado. |
+| **Programas y cursos** | Nombre y código de hasta `100` caracteres; duración `1–72` meses; horas `1–3000`. |
+| **Calificaciones** | Nota de `0.0` a `5.0` con máximo un decimal (`< 3.0` se muestra en rojo). |
+
+---
+
+## Pruebas automatizadas
+
+Ejecuta la suite de pruebas de integración (corre sobre una copia temporal de `db.json` en un puerto libre sin modificar tus datos):
+
+```bash
+npm test
+```
+
+Las pruebas verifican:
+- Carga de la página, `/api/health` y las 6 colecciones.
+- Rechazo de datos inválidos, edad menor a 14 años, tipo de documento incompatible con la edad, combinaciones inválidas de departamento/municipio y documentos duplicados.
+- Registro válido de aprendices menores de edad con `TI` e instructores con `CC`/`TI`.
+- Persistencia de alta, cambio de estado (`PATCH`), soft delete (`DELETE`), restauración (`POST /:coleccion/:id/restore`) y bloqueo de referencias eliminadas.
 
 ---
 
 ## Estructura del proyecto
 
 ```text
-├── db.json               # Base de datos con las seis colecciones
-├── server.js             # Servidor HTTP en 127.0.0.1:3000 (json-server + rutas /api/*)
-├── package.json          # Scripts (dev, start, test) y dependencias
-├── package-lock.json     # Versiones exactas de paquetes
-├── .gitignore            # Excluye node_modules/ y archivos temporales
-├── docs/evidencia/       # Capturas de la ejecución
-├── tests/                # Pruebas de integración sobre una copia de la base
+├── db.json                    # Base de datos JSON con las 6 colecciones
+├── server.js                  # Servidor HTTP (json-server + validaciones + soft delete/restore)
+├── package.json               # Scripts (start, dev, test) y dependencias
+├── package-lock.json          # Versiones exactas de paquetes
+├── tests/
+│   └── academic-api.test.js   # Pruebas de integración de API y persistencia
+├── docs/evidencia/            # Capturas de evidencia de ejecución
 └── public/
-    ├── index.html        # Interfaz web
-    ├── styles.css        # Estilos del aplicativo
-    ├── app.js            # Interfaz, eventos y avisos
-    ├── api.js            # Peticiones fetch y respuestas HTTP
-    └── record-validation.js # Reglas compartidas por cliente y servidor
+    ├── index.html             # Interfaz web + barra de navegación móvil y panel de secciones
+    ├── styles.css             # Estilos responsivos (móvil, tablet y escritorio)
+    ├── app.js                 # Lógica de interfaz, modales, filtros y soft delete en sesión
+    ├── api.js                 # Cliente fetch para la API REST
+    ├── record-validation.js   # Esquemas y validaciones compartidas cliente/servidor
+    ├── colombia-geo.js        # 33 departamentos y 1.104 municipios de Colombia
+    └── sena-logo.png          # Logo institucional SENA
 ```
 
 ---
 
-## Endpoints disponibles
+## Endpoints REST
 
-### Colecciones REST
+### Colecciones (`programas`, `aprendices`, `instructores`, `cursos`, `matriculas`, `calificaciones`)
 
-- `GET /programas`, `POST /programas`, `PUT /programas/:id`, `PATCH /programas/:id`, `DELETE /programas/:id`
-- `GET /aprendices`, `POST /aprendices`, `PUT /aprendices/:id`, `PATCH /aprendices/:id`, `DELETE /aprendices/:id`
-- `GET /instructores`, `POST /instructores`, `PUT /instructores/:id`, `PATCH /instructores/:id`, `DELETE /instructores/:id`
-- `GET /cursos`, `POST /cursos`, `PUT /cursos/:id`, `PATCH /cursos/:id`, `DELETE /cursos/:id`
-- `GET /matriculas`, `POST /matriculas`, `PUT /matriculas/:id`, `PATCH /matriculas/:id`, `DELETE /matriculas/:id`
-- `GET /calificaciones`, `POST /calificaciones`, `PUT /calificaciones/:id`, `PATCH /calificaciones/:id`, `DELETE /calificaciones/:id`
+- `GET /:coleccion` — Lista registros activos (`?includeDeleted=true` incluye papelera; `?deleted=only` solo papelera).
+- `GET /:coleccion/:id` — Consulta un registro activo por ID.
+- `POST /:coleccion` — Crea un registro validado.
+- `PUT /:coleccion/:id` — Actualiza un registro completo.
+- `PATCH /:coleccion/:id` — Actualiza campos parciales (por ejemplo, cambio de estado).
+- `DELETE /:coleccion/:id` — Borrado lógico (marca `deletedAt` y conserva el registro en `db.json`).
+- `POST /:coleccion/:id/restore` — Restaura un registro desde la papelera.
 
-### Intercambio JSON completo / parcial
+### Utilidades del servidor
 
-- `GET /api/health` — Estado del servidor y conteo por colección
-- `GET /api/json` — Recibe todo el contenido actual de `db.json`
-- `POST /api/json/merge` — Alimenta o actualiza registros desde un objeto JSON sin borrar los existentes
-- `PUT /api/json` — Reemplaza toda la base en `db.json`
+- `GET /api/health` — Estado del servidor y conteo de registros activos por colección.
+- `GET /api/json` — Instantánea JSON de colecciones (`?includeDeleted=true` para incluir eliminados).
+- `POST /api/json/merge` — Fusiona registros JSON en `db.json`.
+- `PUT /api/json` — Reemplaza el contenido de `db.json`.
 
 ---
 
 ## Variables de entorno opcionales
 
-Si necesitas cambiar el host, puerto o archivo JSON:
-
 - `HOST` (por defecto `127.0.0.1`)
 - `PORT` (por defecto `3000`)
 - `DB_FILE` (por defecto `db.json`)
+
+---
+
+## Evidencia de ejecución
+
+![Prueba en navegador y salida de consola](docs/evidencia/navegador-y-consola.png)
+
+![Fila de aprendiz con estado Inactivo y botón Activar](docs/evidencia/aprendiz-inactivo.png)

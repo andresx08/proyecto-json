@@ -80,21 +80,66 @@ test("API académica y persistencia en una copia de db.json", { timeout: limit }
   await t.test("rechaza datos inválidos y documentos duplicados", async () => {
     const { aprendices } = await readDatabase();
     const sample = aprendices[0];
+    const invalidDocType = await request("aprendices", 400, "POST", { ...sample, tipoDocumento: "CE", documento: "00000999981" });
+    assert.equal(invalidDocType.field, "tipoDocumento");
+    const minorWithCC = await request("aprendices", 400, "POST", {
+      ...sample, tipoDocumento: "CC", documento: "00000999982", fechaNacimiento: "2012-05-10",
+    });
+    assert.equal(minorWithCC.field, "tipoDocumento");
+    const adultWithTI = await request("aprendices", 400, "POST", {
+      ...sample, tipoDocumento: "TI", documento: "00000999983", fechaNacimiento: "2000-05-10",
+    });
+    assert.equal(adultWithTI.field, "tipoDocumento");
+    const underMinAge = await request("aprendices", 400, "POST", {
+      ...sample, tipoDocumento: "TI", documento: "00000999986", fechaNacimiento: "2015-05-10",
+    });
+    assert.equal(underMinAge.field, "fechaNacimiento");
     const invalidDocument = await request("aprendices", 400, "POST", { ...sample, documento: "12A3" });
     assert.equal(invalidDocument.field, "documento");
-    const invalidCity = await request("aprendices", 400, "POST", { ...sample, ciudad: "A".repeat(31) });
-    assert.equal(invalidCity.field, "ciudad");
+    const invalidDept = await request("aprendices", 400, "POST", {
+      ...sample, documento: "00000999984", departamento: "Departamento Inventado",
+    });
+    assert.equal(invalidDept.field, "departamento");
+    const invalidMunicipio = await request("aprendices", 400, "POST", {
+      ...sample, documento: "00000999985", departamento: "Huila", ciudad: "Medellín",
+    });
+    assert.equal(invalidMunicipio.field, "ciudad");
     const duplicate = await request("aprendices", 409, "POST", sample);
     assert.equal(duplicate.field, "documento");
     assert.deepEqual((await readDatabase()).aprendices, aprendices);
   });
 
-  await t.test("persiste el alta, el cambio de estado y el borrado", async () => {
-    const { aprendices } = await readDatabase();
+  await t.test("permite registrar un aprendiz menor de edad con TI y municipio colombiano", async () => {
+    const minor = {
+      tipoDocumento: "TI", documento: "00000999989", nombres: "Sofía", apellidos: "Menor",
+      correo: "sofia.menor@example.org", telefono: "3000000199",
+      fechaNacimiento: "2011-08-15", departamento: "Antioquia", ciudad: "Medellín", estado: "Activo",
+    };
+    const created = await request("aprendices", 201, "POST", minor);
+    assert.equal(created.tipoDocumento, "TI");
+    assert.equal(created.departamento, "Antioquia");
+    assert.equal(created.ciudad, "Medellín");
+    await request(`aprendices/${encodeURIComponent(created.id)}`, 200, "DELETE");
+  });
+
+  await t.test("valida tipo de documento (solo CC y TI) en instructores", async () => {
+    const baseInstructor = {
+      documento: "00000999977", nombres: "Carlos", apellidos: "Docente",
+      correo: "carlos.docente@example.org", especialidad: "Bases de datos", estado: true,
+    };
+    const rejectedCE = await request("instructores", 400, "POST", { ...baseInstructor, tipoDocumento: "CE" });
+    assert.equal(rejectedCE.field, "tipoDocumento");
+    const created = await request("instructores", 201, "POST", { ...baseInstructor, tipoDocumento: "CC" });
+    assert.equal(created.tipoDocumento, "CC");
+    await request(`instructores/${encodeURIComponent(created.id)}`, 200, "DELETE");
+  });
+
+  await t.test("persiste el alta, el cambio de estado, el soft delete y la restauración", async () => {
+    const activeCount = (await request("aprendices", 200)).length;
     const student = {
-      documento: "00000999991", nombres: "Lina", apellidos: "Prueba",
+      tipoDocumento: "CC", documento: "00000999991", nombres: "Lina", apellidos: "Prueba",
       correo: "lina.qa@example.org", telefono: "+57 300 000 0110",
-      fechaNacimiento: "2004-02-29", ciudad: "Neiva", estado: "Activo",
+      fechaNacimiento: "2004-02-29", departamento: "Huila", ciudad: "Neiva", estado: "Activo",
     };
     const created = await request("aprendices", 201, "POST", student);
     const path = `aprendices/${encodeURIComponent(created.id)}`;
@@ -102,9 +147,45 @@ test("API académica y persistencia en una copia de db.json", { timeout: limit }
     const changed = await request(path, 200, "PATCH", { estado: "Inactivo" });
     assert.equal(changed.estado, "Inactivo");
     assert.equal((await readDatabase()).aprendices.find((row) => row.id === created.id).estado, "Inactivo");
-    await request(path, 200, "DELETE");
+
+    // Soft delete: oculta el registro de las consultas activas pero lo conserva en db.json con deletedAt
+    const deleted = await request(path, 200, "DELETE");
+    assert.equal(typeof deleted.deletedAt, "string");
     await request(path, 404);
-    assert.deepEqual((await readDatabase()).aprendices, aprendices);
+    await request(path, 404, "PATCH", { estado: "Activo" });
+    await request(path, 404, "DELETE");
+
+    const activeList = await request("aprendices", 200);
+    assert(!activeList.some((row) => row.id === created.id));
+    const trashList = await request("aprendices?deleted=only", 200);
+    assert(trashList.some((row) => row.id === created.id && row.deletedAt));
+    const persisted = (await readDatabase()).aprendices.find((row) => row.id === created.id);
+    assert(persisted && typeof persisted.deletedAt === "string");
+
+    // No se puede crear una matrícula referenciando un aprendiz en papelera
+    const { cursos } = await readDatabase();
+    const deletedRef = await request("matriculas", 400, "POST", {
+      aprendizId: created.id,
+      cursoId: cursos[0].id,
+      fechaMatricula: "2026-11-10",
+      estado: "Matriculado",
+    });
+    assert.equal(deletedRef.field, "aprendizId");
+
+    // Restaurar devuelve el registro a activos y elimina deletedAt en db.json
+    const restored = await request(`${path}/restore`, 200, "POST");
+    assert.equal(restored.deletedAt, undefined);
+    assert.equal((await request(path, 200)).id, created.id);
+    const persistedRestored = (await readDatabase()).aprendices.find((row) => row.id === created.id);
+    assert(persistedRestored && !("deletedAt" in persistedRestored));
+
+    // Re-eliminar y validar bloqueo de restauración si otro aprendiz activo tomó el documento
+    await request(path, 200, "DELETE");
+    const replacement = await request("aprendices", 201, "POST", { ...student, nombres: "Lina Nueva" });
+    const conflict = await request(`${path}/restore`, 409, "POST");
+    assert.equal(conflict.field, "documento");
+    await request(`aprendices/${encodeURIComponent(replacement.id)}`, 200, "DELETE");
+    assert.equal((await request("aprendices", 200)).length, activeCount);
   });
 
   await t.test("valida las referencias de matrícula y el rango de una nota", async () => {

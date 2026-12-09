@@ -29,14 +29,11 @@
         <div class="topbar-title">
           <h2 id="view-title" tabindex="-1">Resumen general</h2>
           <p id="view-subtitle" class="muted">
-            Visualiza y gestiona los registros académicos en <code>db.json</code>
+            Consulta y administra la información académica del SENA
           </p>
         </div>
         <div class="topbar-actions">
-          <span class="last-sync" id="last-sync">Sin sincronizar</span>
-          <button class="btn btn-secondary" id="btn-export-top">
-            Descargar JSON
-          </button>
+          <span class="last-sync" id="last-sync">Actualizando...</span>
           <button class="btn btn-primary" id="btn-primary-action">
             + Nuevo Aprendiz
           </button>
@@ -54,7 +51,7 @@
 
         <div class="server-pill" id="server-status">
           <span class="status-dot"></span>
-          <span class="status-text">Conectando con el servidor...</span>
+          <span class="status-text">Conectando...</span>
         </div>
 
         <nav class="nav-list" aria-label="Secciones principales">
@@ -145,9 +142,8 @@
             <span class="sena-dot"></span>
             <span>Formación Profesional Integral</span>
           </div>
-          <p class="muted-small">Base conectada: <code>db.json</code></p>
           <button class="btn btn-ghost btn-sm full-width" id="btn-sync-all">
-            Recargar datos
+            Actualizar datos
           </button>
         </div>
       </aside>
@@ -155,6 +151,171 @@
       <main class="main-area">
         <section class="content" id="app-content"></section>
       </main>
+    </div>
+
+    <!-- Barra de navegación fija inferior para móvil -->
+    <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Navegación rápida">
+      <button type="button" class="bottom-nav-item active" data-view="dashboard">
+        <svg class="bottom-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M3 10.5 12 3l9 7.5" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span>Inicio</span>
+      </button>
+
+      <button type="button" class="bottom-nav-item" data-view="aprendices">
+        <svg class="bottom-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+        </svg>
+        <span>Aprendices</span>
+      </button>
+
+      <button type="button" class="bottom-nav-item" data-view="instructores">
+        <svg class="bottom-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+          <circle cx="12" cy="7" r="4" />
+        </svg>
+        <span>Instructores</span>
+      </button>
+
+      <button type="button" class="bottom-nav-item" data-view="cursos">
+        <svg class="bottom-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="2" y="3" width="20" height="14" rx="2" />
+          <path d="M8 21h8" />
+          <path d="M12 17v4" />
+        </svg>
+        <span>Cursos</span>
+      </button>
+
+      <button type="button" class="bottom-nav-item" id="btn-mobile-more" aria-controls="mobile-sheet" aria-expanded="false">
+        <svg class="bottom-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="7" rx="1.5" />
+          <rect x="14" y="3" width="7" height="7" rx="1.5" />
+          <rect x="3" y="14" width="7" height="7" rx="1.5" />
+          <rect x="14" y="14" width="7" height="7" rx="1.5" />
+        </svg>
+        <span>Secciones</span>
+      </button>
+    </nav>
+
+    <!-- Panel deslizable de todas las secciones en móvil -->
+    <div class="sheet-backdrop hidden" id="mobile-sheet" role="dialog" aria-modal="true" aria-labelledby="mobile-sheet-title">
+      <div class="sheet-panel">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-header">
+          <div>
+            <h3 id="mobile-sheet-title">Cambiar de sección</h3>
+            <p class="muted-small">Elige el módulo que deseas consultar</p>
+          </div>
+          <button type="button" class="icon-btn" id="mobile-sheet-close" aria-label="Cerrar menú de secciones">✕</button>
+        </div>
+
+        <div class="sheet-grid">
+          <button type="button" class="sheet-tile" data-sheet-view="dashboard">
+            <span class="sheet-tile-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M3 10.5 12 3l9 7.5" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </span>
+            <span class="sheet-tile-text">
+              <strong>Inicio</strong>
+              <small>Resumen general</small>
+            </span>
+          </button>
+
+          <button type="button" class="sheet-tile" data-sheet-view="programas">
+            <span class="sheet-tile-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+              </svg>
+            </span>
+            <span class="sheet-tile-text">
+              <strong>Programas</strong>
+              <small><span data-count="programas">0</span> registrados</small>
+            </span>
+          </button>
+
+          <button type="button" class="sheet-tile" data-sheet-view="aprendices">
+            <span class="sheet-tile-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                <circle cx="9" cy="7" r="4" />
+                <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+              </svg>
+            </span>
+            <span class="sheet-tile-text">
+              <strong>Aprendices</strong>
+              <small><span data-count="aprendices">0</span> registrados</small>
+            </span>
+          </button>
+
+          <button type="button" class="sheet-tile" data-sheet-view="instructores">
+            <span class="sheet-tile-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                <circle cx="12" cy="7" r="4" />
+              </svg>
+            </span>
+            <span class="sheet-tile-text">
+              <strong>Instructores</strong>
+              <small><span data-count="instructores">0</span> registrados</small>
+            </span>
+          </button>
+
+          <button type="button" class="sheet-tile" data-sheet-view="cursos">
+            <span class="sheet-tile-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="2" y="3" width="20" height="14" rx="2" />
+                <path d="M8 21h8" />
+                <path d="M12 17v4" />
+              </svg>
+            </span>
+            <span class="sheet-tile-text">
+              <strong>Cursos</strong>
+              <small><span data-count="cursos">0</span> registrados</small>
+            </span>
+          </button>
+
+          <button type="button" class="sheet-tile" data-sheet-view="matriculas">
+            <span class="sheet-tile-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+                <line x1="16" y1="13" x2="8" y2="13" />
+                <line x1="16" y1="17" x2="8" y2="17" />
+              </svg>
+            </span>
+            <span class="sheet-tile-text">
+              <strong>Matrículas</strong>
+              <small><span data-count="matriculas">0</span> registradas</small>
+            </span>
+          </button>
+
+          <button type="button" class="sheet-tile" data-sheet-view="calificaciones">
+            <span class="sheet-tile-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+              </svg>
+            </span>
+            <span class="sheet-tile-text">
+              <strong>Calificaciones</strong>
+              <small><span data-count="calificaciones">0</span> registradas</small>
+            </span>
+          </button>
+        </div>
+
+        <div class="sheet-footer">
+          <button type="button" class="btn btn-secondary full-width" id="btn-mobile-sync">
+            Actualizar datos
+          </button>
+        </div>
+      </div>
     </div>
 
     <!-- Modal para crear / editar registros -->
@@ -168,23 +329,6 @@
           <button class="icon-btn" id="modal-close" aria-label="Cerrar">✕</button>
         </div>
         <form id="record-form" class="modal-body" novalidate></form>
-      </div>
-    </div>
-
-    <!-- Modal para ver JSON de un registro -->
-    <div class="modal-backdrop hidden" id="json-preview-modal" role="dialog" aria-modal="true" aria-labelledby="preview-title">
-      <div class="modal-card">
-        <div class="modal-header">
-          <h3 id="preview-title">Objeto JSON</h3>
-          <button class="icon-btn" id="preview-close" aria-label="Cerrar">✕</button>
-        </div>
-        <div class="modal-body">
-          <pre class="code-box" id="preview-code"></pre>
-          <div class="modal-actions">
-            <button type="button" class="btn btn-secondary" id="preview-copy">Copiar JSON</button>
-            <button type="button" class="btn btn-primary" id="preview-ok">Cerrar</button>
-          </div>
-        </div>
       </div>
     </div>
 
